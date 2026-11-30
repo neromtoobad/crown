@@ -4,8 +4,8 @@
 // the radar shows the way. The Hippodrome, the Library and the Mint are open any time, outside the story.
 import './bridges.ts'; // sets the Lorimer Bridge's position before the Wardens are placed
 import { BRIDGES } from './bridges.ts';
-import { HIPPODROME, HOUSES, LANDMARKS, ROADS, roadCurve, yardOf } from './layout.ts';
-import { flags, note, pay } from './ledger.ts';
+import { HIPPODROME, HOUSES, LANDMARKS, yardOf } from './layout.ts';
+import { note, pay } from './ledger.ts';
 import { onChain } from '../chain/evm.ts';
 import { ROOM_PLACES, STABLES, gate } from './places.ts';
 import { emitPlay, me, play, hush } from './play.ts';
@@ -63,8 +63,6 @@ const mine = () => HOUSES[seat().house];
 const [mx, mz] = LANDMARKS[4].pos;
 const MINT_RY = 0.2;
 const doorAt = (h: number) => { const d = doorOf(HOUSES[h]); return [d.x + Math.sin(d.face) * 3, d.z + Math.cos(d.face) * 3] as [number, number]; };
-const sinceStep = (f: { t: number } | undefined, s: Run) => !!f && f.t >= s.stepT0;
-const nth = (n: number) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th');
 
 // Where the Lorimer Bridge meets the capital's bank: the keeper stands just off the deck on the dry end.
 const bridgeFoot = (): [number, number] => {
@@ -96,11 +94,6 @@ export const WARDENS = GIVERS.slice(0, 7);
 const G = (id: string) => GIVERS.find((g) => g.id === id)!;
 export const SEALS = ['Gate', 'Mint', 'Bridge', 'Lighthouse', 'Library', 'Hippodrome', 'Throne'];
 
-// The Greywater road out of the south gate: the markers for learning the reins.
-const greywater = () => {
-  const c = roadCurve(ROADS.find((r) => r.from === 'capital' && r.to === 0)!);
-  return [0.12, 0.2, 0.28, 0.36, 0.44].map((u) => { const p = c.getPointAt(u); return [p.x, p.z] as [number, number]; });
-};
 
 /** The lords of the eight houses: who waits in each hall, what they say when you walk in, and what they say when
  *  you beat them. */
@@ -119,94 +112,76 @@ export const LORDS: { name: string; hello: [string, string]; beaten: string }[] 
 const ORDER = [0, 3, 2, 1, 4, 6, 5, 7];
 export const road = () => ORDER.filter((h) => h !== play.seat?.house);
 export const beatenHouse = (h: number) => saved.done.includes(`house-${h}`);
-/** The next house on your road, once you've learned the reins (undefined when every house has yielded). */
+/** The next house on your road (undefined when every house has yielded). */
 export const nextHouse = () => road().find((h) => !beatenHouse(h));
-const learned = () => saved.done.includes('reins');
 
 /** Whether a hall's doors are open to you: your own, every hall you've beaten, and the next one on the road. */
 export function hallOpen(h: number) {
   if (h >= HOUSES.length || h === play.seat?.house || beatenHouse(h)) return true;
-  return learned() && nextHouse() === h;
+  return nextHouse() === h;
 }
 gate.open = hallOpen;
 /** What the guard says at a barred door. */
 export function barred(h: number): Line[] {
   const n = nextHouse();
-  const why = !learned()
-    ? 'Learn the reins with Sten Harrow at the gate of Emberfall first.'
-    : n !== undefined ? `${LORDS[h].name} will see you when your road brings you here. For now it runs to ${HOUSES[n].seat}.` : '';
+  const why = n !== undefined ? `${LORDS[h].name} will see you when your road brings you here. For now it runs to ${HOUSES[n].seat}.` : '';
   return [{ who: `A guard of House ${HOUSES[h].name}`, text: `The hall is barred to you, stranger. ${why}` }];
 }
 
 const THRONE_AT = () => { const p = ROOM_PLACES.find((x) => x.id === 'throne-council')!; return [p.x, p.z] as [number, number]; };
+/** A lord lets you pass after this many lost rounds: nobody gets stuck. */
+export const MERCY = 3;
+const lostSince = (h: number, t: number) => flagsGame.losses.filter((l) => l.house === h && l.t >= t).length;
 
-/** One chapter for each house: ride there, go into the hall, hear its lord, beat them at the hall's game. */
+/** One chapter for each house: ride there, go into the hall, hear its lord, beat them at the hall's game (or lose three
+ *  times, and they let you pass anyway). */
 function chapter(h: number): Mission {
   const x = HOUSES[h], lord = LORDS[h], room = roomOf(h);
   const giver: Giver = { id: `lord-${h}`, name: lord.name, letter: x.name[0], body: x.lord, at: yardOf(x), face: 0 };
+  const she = /^(Lady|Queen)/.test(lord.name) ? 'she' : 'he';
   return {
     id: `house-${h}`, title: `${room.gameName} at ${x.seat}`, giver, house: h, auto: true,
-    needs: () => learned() && nextHouse() === h,
+    needs: () => nextHouse() === h,
     brief: () => `Beat ${lord.name} at ${room.gameName} in the hall of House ${x.name}.`,
     intro: () => {
       const done = road().filter(beatenHouse).length;
-      return [{ who: 'The Chronicle', text: done === 0
-        ? `The first road runs to ${x.seat}, in the ${x.land}. ${lord.name} of House ${x.name} waits in the hall.`
-        : `${done} ${done === 1 ? 'house has' : 'houses have'} yielded. The road runs on to ${x.seat}, in the ${x.land}, where ${lord.name} of House ${x.name} waits.` }];
+      return done === 0 ? [
+        { who: 'The Chronicle', text: `The first road runs to ${x.seat}, in the ${x.land}. ${lord.name} of House ${x.name} waits in the hall.` },
+        { who: 'The Chronicle', text: 'Press C to whistle for your chariot and E to climb up. Follow the light.' },
+      ] : [{ who: 'The Chronicle', text: `${done} ${done === 1 ? 'house has' : 'houses have'} yielded. The road runs on to ${x.seat}, in the ${x.land}, where ${lord.name} of House ${x.name} waits.` }];
     },
     steps: [
       { text: () => `Ride to **${x.seat}** and go into the **hall of House ${x.name}**`, target: () => doorAt(h), check: () => play.inside === h },
-      { text: () => `Beat **${lord.name}** at **${room.gameName}**`, target: () => (play.inside === h ? undefined : doorAt(h)),
-        check: (s) => { const g = flagsGame.last; return !!g && g.t >= s.stepT0 && g.won && g.house === h; },
+      { text: () => {
+          const run = story.run, lost = run ? lostSince(h, run.stepT0) : 0;
+          return `Beat **${lord.name}** at **${room.gameName}**${lost ? ` · ${MERCY - lost} more ${MERCY - lost === 1 ? 'try' : 'tries'} and ${she} lets you pass` : ''}`;
+        },
+        target: () => (play.inside === h ? undefined : doorAt(h)),
+        check: (s) => { const g = flagsGame.last; return (!!g && g.t >= s.stepT0 && g.won && g.house === h) || lostSince(h, s.stepT0) >= MERCY; },
         lines: () => lord.hello.map((text) => ({ who: lord.name, text })) },
     ],
-    outro: () => [{ who: lord.name, text: lord.beaten }],
+    outro: () => [{ who: lord.name, text: flagsGame.last?.won ? lord.beaten : `You don’t give up, do you? Fine. House ${x.name} lets you pass.` }],
     reward: { near: 5, renown: 1 },
   };
 }
 
 export const MISSIONS: Mission[] = [
-  {
-    id: 'reins', title: 'The Reins', giver: G('harrow'),
-    brief: () => 'Learn the reins: drive the markers down the Greywater road against the clock.',
-    intro: () => [
-      { who: 'Sten Harrow', text: 'Another hopeful at my gate. Good. The realm needs one.' },
-      { who: 'Sten Harrow', text: 'The king is dead and the Ashen Throne is empty. By the old law, whoever beats every lord of Vael at their own game sits it.' },
-      { who: 'Sten Harrow', text: 'But the houses are far apart, and a lord who can’t drive never reaches them. Whistle for your chariot with C, climb up with E, and take the Greywater markers in under a minute and a half.' },
-    ],
-    steps: [
-      { text: () => 'Get in your **chariot** (C calls it, E climbs up)', target: () => [me.car.x, me.car.z], check: () => play.driving },
-      { text: () => 'Drive through the **markers** on the Greywater road', gates: greywater, limit: () => 90, target: () => greywater()[0] },
-    ],
-    outro: () => {
-      const first = road()[0];
-      return [
-        { who: 'Sten Harrow', text: 'You drive like someone who means to arrive.' },
-        { who: 'Sten Harrow', text: `Your road starts at ${HOUSES[first].seat}. ${LORDS[first].name} keeps the first hall. Press J any time to see the whole road.` },
-      ];
-    },
-    reward: { near: 3, renown: 1 },
-  },
   ...ORDER.map(chapter),
   {
     id: 'crown', title: 'The Ashen Throne', giver: G('palomir'), auto: true,
-    needs: () => learned() && nextHouse() === undefined,
-    brief: () => 'Every house has yielded. Finish in the top three at the Hippodrome, then take the Ashen Throne in Emberfall.',
+    needs: () => nextHouse() === undefined,
+    brief: () => 'Every house has yielded. Ride home to Emberfall and take the Ashen Throne.',
     intro: () => [
-      { who: 'The Chronicle', text: 'Every house of Vael has yielded. One road is left.' },
-      { who: 'Idris Palomir', text: 'The lords have spoken for you. Now the crowd must. Take a podium at the Hippodrome, then come and sit the throne.' },
+      { who: 'The Chronicle', text: 'Every house of Vael has yielded. One road is left: home to Emberfall, and the throne.' },
     ],
     steps: [
-      { text: () => 'Finish in the **top three** of a race at the **Hippodrome** (drive from the stables)', target: () => STABLES,
-        check: (s) => sinceStep(flags.race, s) && flags.race!.place <= 3 },
       { text: () => (play.inside === THRONE_ROOM ? 'Walk up to the **Ashen Throne**' : 'Ride to **Emberfall** and enter the **hall of the Ashen Throne**'),
         target: () => (play.inside === THRONE_ROOM ? THRONE_AT() : throneDoor().out),
-        check: () => play.inside === THRONE_ROOM && Math.hypot(me.x - THRONE_AT()[0], me.z - THRONE_AT()[1]) < 5,
-        lines: () => [{ who: 'Merrik Marlowe', text: `${nth(flags.race?.place ?? 3)}! They were chanting a name up there. Go on, the hall of the throne is open.` }] },
+        check: () => play.inside === THRONE_ROOM && Math.hypot(me.x - THRONE_AT()[0], me.z - THRONE_AT()[1]) < 5 },
     ],
     outro: () => [
       { who: 'Idris Palomir', text: `By the old law of Vael, the Ashen Throne is yours, ${play.seat?.name ?? 'stranger'}.` },
-      { who: 'The Chronicle', text: `A stranger under the banner of House ${mine().name} rode in through the Harrow Gate with nothing, beat every lord of the realm at their own game, and left with the crown.` },
+      { who: 'The Chronicle', text: `A stranger under the banner of House ${mine().name} rode in with nothing, beat every lord of the realm at their own game, and left with the crown.` },
     ],
     reward: { near: 25, renown: 5, title: 'Keeper of the Ashen Throne' },
   },
@@ -217,7 +192,7 @@ export const PROLOGUE: Line[] = [
   { who: 'The Chronicle', text: 'The old king of Vael is dead, and the Ashen Throne stands empty.' },
   { who: 'The Chronicle', text: 'Eight great houses hold the land around it. Each lord keeps a hall, and each hall has its own game.' },
   { who: 'The Chronicle', text: 'By the old law, whoever beats every lord at their own game takes the throne.' },
-  { who: 'The Chronicle', text: 'You are new here: a name, a banner and a borrowed chariot. Sten Harrow is waiting at the gate. Follow the light.' },
+  { who: 'The Chronicle', text: 'You are new here: a name, a banner and a borrowed chariot. The road starts now.' },
 ];
 
 /** The two scribes in the Library, Claude and Codex, who keep the Road Book and will tell you what to do next. */
@@ -225,7 +200,7 @@ export function scribes(): Line[] {
   const plain = (t: string) => t.replace(/\*\*/g, '');
   const n = road().filter(beatenHouse).length, h = nextHint();
   const tips = [
-    'Every lord plays their own game. Lose a round and you can try again as often as you like.',
+    'Every lord plays their own game. Lose three rounds and they let you pass anyway.',
     'The Hippodrome is open whatever the story: drive a chariot, or bet on a race from the stands.',
     'The bright beam over the land is where the story wants you. The radar points the same way.',
     'At the Hippodrome the inside lane is shortest. Crack the whip on the straights, not in the turns.',
@@ -239,10 +214,9 @@ export function scribes(): Line[] {
 
 /** What to do next, in a sentence: for the objective line when no chapter is running, and for the Scribes. */
 export function nextHint(): { text: string; target?: [number, number] } {
-  if (!learned()) return { text: 'Meet **Sten Harrow** at the gate of Emberfall to learn the reins', target: G('harrow').at };
   const h = nextHouse();
   if (h !== undefined) return { text: `Ride to **${HOUSES[h].seat}** and beat **${LORDS[h].name}** at **${roomOf(h).gameName}**`, target: doorAt(h) };
-  if (!saved.done.includes('crown')) return { text: 'Take a podium at the **Hippodrome**, then the **Ashen Throne** in Emberfall', target: STABLES };
+  if (!saved.done.includes('crown')) return { text: 'Ride to **Emberfall** and take the **Ashen Throne**', target: throneDoor().out };
   return { text: 'The throne is yours. Replay any hall, or race and bet at the **Hippodrome**' };
 }
 

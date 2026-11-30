@@ -247,7 +247,7 @@ export function SealGlyph({ seal, size = 22 }: { seal: string; size?: number }) 
 export function RoadBar() {
   const p = usePlay();
   if (p.racing || p.game || story.talk) return null;
-  const r = road(), n = r.filter(beatenHouse).length, next = story.saved.done.includes('reins') ? nextHouse() : undefined;
+  const r = road(), n = r.filter(beatenHouse).length, next = nextHouse();
   return (
     <div className="sealbar roadbar" title="Press J for the Road Book" onPointerDown={TOUCH ? (e) => { e.stopPropagation(); press('j'); } : undefined}>
       {r.map((h) => (

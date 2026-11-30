@@ -273,7 +273,7 @@ function LordPanel({ house }: { house: number }) {
 function RoadList() {
   usePlay();
   const done = (id: string) => story.saved.done.includes(id);
-  const next = nextHouse(), learned = done('reins');
+  const next = nextHouse();
   const row = (key: string, mark: string, title: string, what: string, st: 'done' | 'open' | 'locked', label: string, c?: string) => (
     <li key={key} className={st} style={c ? { ['--c' as string]: c } : undefined}>
       <span className="wax">{mark}</span>
@@ -284,12 +284,11 @@ function RoadList() {
   const under = (id: string) => (story.run?.id === id ? 'Under way' : 'Next');
   return (
     <ul className="wardens road">
-      {row('reins', '0', 'The Reins · the gate of Emberfall', 'Sten Harrow teaches you to drive the Greywater road.', learned ? 'done' : 'open', learned ? 'Done' : under('reins'))}
       {road().map((h, i) => {
-        const x = HOUSES[h], st = beatenHouse(h) ? 'done' : learned && next === h ? 'open' : 'locked';
+        const x = HOUSES[h], st = beatenHouse(h) ? 'done' : next === h ? 'open' : 'locked';
         return row(`h${h}`, String(i + 1), `House ${x.name} · ${x.seat}`, `Beat ${LORDS[h].name} at ${roomOf(h).gameName}.`, st, st === 'done' ? 'Beaten' : st === 'open' ? under(`house-${h}`) : 'Barred', x.colors[0]);
       })}
-      {row('crown', '♛', 'The Ashen Throne · Emberfall', 'A podium at the Hippodrome, then the throne.', done('crown') ? 'done' : learned && next === undefined ? 'open' : 'locked', done('crown') ? 'Yours' : learned && next === undefined ? under('crown') : 'Last')}
+      {row('crown', '♛', 'The Ashen Throne · Emberfall', 'Ride home and sit the throne.', done('crown') ? 'done' : next === undefined ? 'open' : 'locked', done('crown') ? 'Yours' : next === undefined ? under('crown') : 'Last')}
     </ul>
   );
 }
@@ -306,7 +305,7 @@ function ThronePanel() {
         ? `You sit the throne of Vael, ${play.seat!.name}. Every hall you beat and the Hippodrome are yours to play.`
         : n < r.length
           ? `By the old law the throne goes to whoever beats every lord of Vael at their own game. ${n} of ${r.length} houses have yielded to you.`
-          : 'Every house has yielded. Take a podium at the Hippodrome, and the throne is yours.'}</p>
+          : 'Every house has yielded. Walk up to the throne: it is yours.'}</p>
       <RoadList />
     </>
   );
@@ -387,7 +386,7 @@ function RoadBook() {
     <>
       <div className="eyebrow">The Road Book · under the banner of House {HOUSES[mine].name}</div>
       <h2>The road to the Ashen Throne</h2>
-      <p className="lede">The king of Vael is dead. Beat the lord of every house at their own game, one hall after another around the realm, and the throne is yours. A hall you have beaten stays open to replay.</p>
+      <p className="lede">The king of Vael is dead. Ride from house to house and beat each lord at their own game. Lose three times and they let you pass anyway. Then the throne is yours.</p>
       <div className="next"><b style={{ color: '#ffd23f' }}>Next · </b>{next.text.split('**').map((t, i) => (i % 2 ? <b key={i} style={{ color: '#ffd23f' }}>{t}</b> : <span key={i}>{t}</span>))}</div>
       <RoadList />
       <h3>Open any time, whatever the story · click for the route</h3>

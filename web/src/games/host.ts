@@ -133,7 +133,7 @@ export function beginRound() {
   emitPlay();
 }
 
-export const flagsGame: { last?: { id: GameId; house: number; won: boolean; score: number; t: number } } = {};
+export const flagsGame: { last?: { id: GameId; house: number; won: boolean; score: number; t: number }; losses: { house: number; t: number }[] } = { losses: [] };
 
 /** The round is over. */
 export function endRound(res: Result) {
@@ -161,6 +161,7 @@ export function endRound(res: Result) {
     pay(session.payout, `Won ${gameDef(r.game)!.name} in ${where}`);
   } else note(`Lost at ${gameDef(r.game)!.name} in ${r.house === LIBRARY ? 'Quillon’s Library' : `the hall of House ${h.name}`}.`, r.house < LIBRARY ? r.house : undefined);
   flagsGame.last = { id: r.game, house: r.house, won: res.won, score: res.score, t: Date.now() };
+  if (!res.won) flagsGame.losses.push({ house: r.house, t: Date.now() });
   takePressed();
   // Keys still going from the round (a last arrow, a last bid) must not hit "Again" and pay for another.
   hush(1200);
