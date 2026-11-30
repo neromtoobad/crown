@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { walkY } from './bridges.ts';
 import { crowd } from './collide.ts';
-import { GIVERS, available, current, story, target, tickStory, type Giver } from './missions.ts';
+import { GIVERS, current, walkIns, story, target, tickStory, type Giver } from './missions.ts';
 import { me, play, usePlay } from './play.ts';
 
 export const MARKER = '#ffd23f';
@@ -45,7 +45,7 @@ function Story() {
       if (t) pl.position.set(t[0], walkY(t[0], t[1]), t[1]);
     }
   });
-  const open = new Set(available().map((m) => m.giver.id));
+  const open = new Set(walkIns().map((m) => m.giver.id));
   const c = current();
   const gates = c?.step.gates?.() ?? [];
   const gi = story.run?.gate ?? 0;

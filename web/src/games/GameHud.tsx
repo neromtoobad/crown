@@ -20,8 +20,6 @@ export function GameHud() {
   const h = hallHouse(room.house), lib = room.house === LIBRARY;
   const live = onChain(), cost = lib ? LIB_STAKE : entryOf(room.house);
   const short = live && held(room.house) < cost;
-  // On chain nothing that earns favour works until you join a house for the season (at the Mint).
-  const mine = joinedHouse(), unjoined = live && !lib && mine === undefined;
   // Two halls are judged by the contract itself; in the others the chain can't see the game, so it takes the player's word.
   const judged = !lib && JUDGED.includes(room.house);
   const style = { ['--c' as string]: h.colors[0], ['--c2' as string]: h.colors[1] };
@@ -52,9 +50,7 @@ export function GameHud() {
         {live
           ? (lib
             ? <><b>Stake: {LIB_STAKE} $CROWN on the table.</b><span>It signs here, from your key. The contract rolls your five dice from that block; you make one bid, and Hobb’s five are rolled from the block that takes it. A true bid pays fair odds less 5% from the Library’s bank; a short one goes to the bank. No browser can report this win.</span></>
-            : unjoined
-            ? <><b>Join a house first.</b><span>On chain every entry counts as favour for the house you joined this season, so the hall won’t take a round until you join one at the Aldous Mint in Emberfall.</span></>
-            : <><b>Entry: {fmt(cost)} $CROWN.</b><span>{short ? `You hold ${fmt(held(room.house))}: claim some at the Mint first.` : `You hold ${fmt(held(room.house))}.`} 85% goes to the season pot, 10% to the treasury and 5% is burned. All of it counts as favour for House {HOUSES[mine!].name}.</span></>)
+            : <><b>Entry: {fmt(cost)} $CROWN.</b><span>{short ? `You hold ${fmt(held(room.house))}: claim some at the Mint first.` : `You hold ${fmt(held(room.house))}.`} 85% goes to the realm’s prize pot, 10% to the treasury and 5% is burned.</span></>)
           : lib
           ? (session.free ? <><b>Hobb stands you the first game.</b><span>Win it and he pays you {LIB_STAKE} practice $CROWN. After this the stake is {LIB_STAKE}.</span></> : <><b>Stake: {LIB_STAKE} practice $CROWN on the table.</b><span>Win and he pays it back nearly twice over. Lose and Hobb keeps it.</span></>)
           : session.free
@@ -63,11 +59,11 @@ export function GameHud() {
       </div>
       {live && !lib && (judged
         ? <div className="verdict on">Judged: the contract rolls this round’s seed when you enter and replays your moves to decide the win.</div>
-        : <div className="verdict">Score on your word: the chain can’t watch this game, so a win here adds no $CROWN and no favour. It counts for the seals. The entry counts as favour either way.</div>)}
+        : <div className="verdict">Score on your word: the chain can’t watch this game, so a win here adds no $CROWN. It still counts for your road.</div>)}
       {session.error && <div className="err">{session.error}</div>}
       {session.busy && <div className="err ok">{c.busy || 'Waiting for the chain'}…</div>}
-      {(short || unjoined) && <div className="go"><button className="ghost" disabled={!!c.busy} onClick={toMint}>{unjoined ? 'Join a house at the Mint' : 'Claim test $CROWN at the Mint'}</button></div>}
-      <div className="go"><button disabled={session.busy || short || unjoined} onClick={beginRound}><kbd>E</kbd> Play</button><button className="ghost" onClick={quitGame}><kbd>Esc</kbd> Not now</button></div>
+      {short && <div className="go"><button className="ghost" disabled={!!c.busy} onClick={toMint}>Claim test $CROWN at the Mint</button></div>}
+      <div className="go"><button disabled={session.busy || short} onClick={beginRound}><kbd>E</kbd> Play</button><button className="ghost" onClick={quitGame}><kbd>Esc</kbd> Not now</button></div>
     </div>
   );
   const r = session.result!;
@@ -77,8 +73,8 @@ export function GameHud() {
       <small>{def.name}</small>
       <h2>{r.won ? 'Won' : 'Lost'}</h2>
       <p>{r.line}</p>
-      {r.won && live && <div className="entry"><b>{lib ? `+${session.payout.toFixed(2)} $CROWN from the Library’s bank, paid` : judged ? `A win in the hall of House ${h.name}, judged` : `A win in the hall of House ${h.name}, recorded`}</b><span>{lib ? 'The contract rolled both cups and paid the bid. It counts for the Library’s seal.' : judged ? 'The contract replayed your moves against the seed it rolled at the door and judged the win itself. A judged win adds more favour, by how well you played, and counts toward the Wardens’ seals.' : 'It counts toward the Wardens’ seals and the hall’s tally of wins. The favour was your entry: at the season’s end the house with the most favour is crowned and its players share the pot. (The chain can’t watch this game, so a reported win adds nothing.)'}</span></div>}
-      {!r.won && live && <div className="entry"><b>{lib ? 'The stake goes to the Library’s bank' : 'Your entry still counts as favour'}</b><span>The round is closed.</span></div>}
+      {r.won && live && <div className="entry"><b>{lib ? `+${session.payout.toFixed(2)} $CROWN from the Library’s bank, paid` : judged ? `A win in the hall of House ${h.name}, judged` : `A win in the hall of House ${h.name}, recorded`}</b><span>{lib ? 'The contract rolled both cups and paid the bid.' : judged ? 'The contract replayed your moves against the seed it rolled at the door and judged the win itself. It counts for your road.' : 'It counts for your road and the hall’s tally of wins. The chain can’t watch this game, so a reported win pays nothing: the entry was the transaction.'}</span></div>}
+      {!r.won && live && <div className="entry"><b>{lib ? 'The stake goes to the Library’s bank' : 'The entry is spent'}</b><span>The round is closed. Try again whenever you like.</span></div>}
       {r.won && !live && <div className="entry"><b>+{fmt(session.payout)} practice $CROWN {lib ? 'from the Library’s table' : `from the treasury of House ${h.name}`}</b><span>{lib ? 'Hobb nods. That one he’ll remember.' : `Favour with House ${h.name}: ${ledger.favour[room.house]}`}</span></div>}
       <div className="go"><button disabled={session.busy} onClick={beginRound}><kbd>E</kbd> Again ({lib ? `${LIB_STAKE} $CROWN` : `${fmt(cost)} $CROWN`})</button><button className="ghost" onClick={quitGame}><kbd>Esc</kbd> Done</button></div>
     </div>

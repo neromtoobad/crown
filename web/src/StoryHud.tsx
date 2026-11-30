@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { HOUSES, HIPPODROME, LANDMARKS } from './realm/layout.ts';
 import { riverDist } from './realm/heights.ts';
 import { fmt, lastPay, ledger } from './realm/ledger.ts';
-import { held, myFavour } from './chain/game.ts';
+import { held } from './chain/game.ts';
+import { sigilURL } from './realm/sigils.ts';
 import { chain, onChain, useChain } from './chain/evm.ts';
-import { SEALS, abandon, current, nextHint, nextLine, story, timeLeft } from './realm/missions.ts';
+import { abandon, beatenHouse, current, nextHint, nextHouse, nextLine, road, story, timeLeft } from './realm/missions.ts';
 import { TOUCH, me, play, usePlay, press } from './realm/play.ts';
 import { MARKER } from './realm/Story.tsx';
 import { preload, sayLine, stopVoice } from './realm/vo.ts';
@@ -28,7 +29,7 @@ export function Objective() {
   if (story.talk) return null;
   if (!c) {
     if (play.inside >= 0) return null;
-    return <div className="objective idle"><span className="txt"><Rich text={nextHint().text} /></span><span className="meta book"><kbd>J</kbd> Seal Book</span></div>;
+    return <div className="objective idle"><span className="txt"><Rich text={nextHint().text} /></span><span className="meta book"><kbd>J</kbd> Road Book</span></div>;
   }
   const left = timeLeft();
   const gates = c.step.gates?.();
@@ -37,7 +38,7 @@ export function Objective() {
       <span className="txt"><Rich text={c.step.text()} /></span>
       {gates && <span className="meta">{story.run!.gate} / {gates.length}</span>}
       {left !== undefined && <span className={`meta clock ${left < 10 ? 'low' : ''}`}>{Math.max(0, Math.floor(left / 60))}:{String(Math.max(0, Math.floor(left % 60))).padStart(2, '0')}</span>}
-      <button className="quit" onClick={abandon} title="Give up this mission">Give up</button>
+      {!c.mission.auto && <button className="quit" onClick={abandon} title="Give up this mission">Give up</button>}
     </div>
   );
 }
@@ -148,10 +149,10 @@ export function AreaName() {
 interface Tip { title: string; rows: [string[], string][]; note: string }
 // Keys in caps; a row whose "keys" are words (touch) shows them in italics.
 const TIPS: Record<string, Tip> = TOUCH ? {
-  start: { title: 'On foot', rows: [[['left thumb'], 'drag to walk, to the edge to run'], [['right thumb'], 'drag to look about'], [['radar'], 'tap for the map of Vael']], note: 'Yellow letters on the radar are folk with work for you.' },
+  start: { title: 'On foot', rows: [[['left thumb'], 'drag to walk, to the edge to run'], [['right thumb'], 'drag to look about'], [['radar'], 'tap for the map of Vael']], note: 'The bright beam over the land is where the story goes next. M shows the whole map.' },
   drive: { title: 'At the reins', rows: [[['stick'], 'up to drive, down to rein in, sideways to steer'], [['whip'], 'for speed'], [['steps'], 'to climb down']], note: 'The radar draws back while you drive.' },
 } : {
-  start: { title: 'On foot', rows: [[['W', 'A', 'S', 'D'], 'walk'], [['Shift'], 'run'], [['Mouse'], 'look about (click to hold it)'], [['M'], 'the map of Vael'], [['Esc'], 'pause']], note: 'Yellow letters on the radar are folk with work for you.' },
+  start: { title: 'On foot', rows: [[['W', 'A', 'S', 'D'], 'walk'], [['Shift'], 'run'], [['Mouse'], 'look about (click to hold it)'], [['M'], 'the map of Vael'], [['Esc'], 'pause']], note: 'The bright beam over the land is where the story goes next. M shows the whole map.' },
   drive: { title: 'At the reins', rows: [[['W'], 'drive on'], [['S'], 'rein in'], [['A', 'D'], 'steer'], [['Space'], 'crack the whip'], [['E'], 'step down']], note: 'The radar draws back while you drive.' },
 };
 export function Tips() {
@@ -205,7 +206,7 @@ export function Status() {
     <div className={`status ${show ? '' : 'quiet'}`} style={{ ['--c' as string]: h.colors[0] }}>
       <div className="money"><NearMark size={16} />{purse.toFixed(2)}{paid && <em>+{lastPay.amount}</em>}</div>
       <div className="coinrow">{onChain()
-        ? <>{chain.me?.house !== undefined ? `${fmt(myFavour(chain.me.house))} favour · House ${HOUSES[chain.me.house].name}` : 'No house yet'}<small className="live"> · $CROWN · testnet</small></>
+        ? <>House {h.name}<small className="live"> · $CROWN · testnet</small></>
         : <>House {h.name} · practice $CROWN</>}</div>
       <div className="crowns" title={`Renown ${story.saved.renown}`}>{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < crowns ? 'on' : ''}>♛</i>)}</div>
     </div>
@@ -242,15 +243,19 @@ export function SealGlyph({ seal, size = 22 }: { seal: string; size?: number }) 
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d={SEAL_ICON[seal]} /></svg>;
 }
 
-/** Top middle: the seven seals, filled in as you earn them. */
-export function SealBar() {
+/** Top middle: the road, one crest for each house, lit as its lord yields to you. */
+export function RoadBar() {
   const p = usePlay();
   if (p.racing || p.game || story.talk) return null;
-  const have = story.saved.seals;
+  const r = road(), n = r.filter(beatenHouse).length, next = story.saved.done.includes('reins') ? nextHouse() : undefined;
   return (
-    <div className="sealbar" title="Press J for the Seal Book" onPointerDown={TOUCH ? (e) => { e.stopPropagation(); press('j'); } : undefined}>
-      {SEALS.map((s) => <i key={s} className={have.includes(s) ? 'on' : ''} title={`Seal of the ${s}`}><SealGlyph seal={s} size={18} /></i>)}
-      <span>{have.length} / 7 seals · <kbd>J</kbd></span>
+    <div className="sealbar roadbar" title="Press J for the Road Book" onPointerDown={TOUCH ? (e) => { e.stopPropagation(); press('j'); } : undefined}>
+      {r.map((h) => (
+        <i key={h} className={beatenHouse(h) ? 'on' : next === h ? 'next' : ''} title={`House ${HOUSES[h].name}`} style={{ ['--c' as string]: HOUSES[h].colors[0] }}>
+          <img src={sigilURL(h, 56, beatenHouse(h) ? '#fff' : '#f6e7c4')} alt="" />
+        </i>
+      ))}
+      <span>{story.saved.done.includes('crown') ? 'The throne is yours' : `${n} / ${r.length} houses`} · <kbd>J</kbd></span>
     </div>
   );
 }

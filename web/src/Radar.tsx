@@ -5,7 +5,7 @@ import { HIPPODROME, HOUSES, LANDMARKS, ROADS, SIZE, roadCurve } from './realm/l
 import { ground, landness } from './realm/heights.ts';
 import { ALL } from './realm/collide.ts';
 import { me, play, usePlay, emitPlay } from './realm/play.ts';
-import { GIVERS, available, current, story, target } from './realm/missions.ts';
+import { GIVERS, current, walkIns, story, target } from './realm/missions.ts';
 import { PLACES, STABLES } from './realm/places.ts';
 import { route } from './realm/gps.ts';
 import { MARKER } from './realm/Story.tsx';
@@ -59,7 +59,7 @@ function realmPicture() {
 interface Blip { x: number; z: number; kind: 'giver' | 'target' | 'seat' | 'place' | 'car' | 'waypoint'; label?: string; color?: string }
 function blips(): Blip[] {
   const out: Blip[] = [];
-  const open = new Set(available().map((m) => m.giver.id));
+  const open = new Set(walkIns().map((m) => m.giver.id));
   if (!story.run) for (const g of GIVERS) if (open.has(g.id)) out.push({ x: g.at[0], z: g.at[1], kind: 'giver', label: g.letter });
   for (const h of HOUSES) out.push({ x: h.pos[0], z: h.pos[1], kind: 'seat', color: h.colors[0], label: h.name[0] });
   const icon: Record<string, string> = { mint: '$', library: 'L', council: '♛', rookery: 'R', gate: 'G', stables: 'H' };

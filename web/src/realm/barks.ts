@@ -29,13 +29,6 @@ const RULES: Rule[] = [
   { ev: 'greet', when: (c) => c.renown >= 4, lines: ['That’s the one from the Stakes!', 'Make way, a lord of some renown.', 'My cousin won three coin on you. Thank you, my lord.'] },
   { ev: 'greet', who: 'lord', when: (c) => c.renown >= 4, lines: ['So the whole realm knows your name now. Enjoy it while it lasts.', 'Renown is a loan, friend. The Throne collects.'] },
   // The realm as it stands: people talk about what is actually happening.
-  { ev: 'greet', when: (c) => !!c.shut, lines: [(c) => `Did you hear? House ${c.shut} shut its doors. A run on the coin.`, (c) => `They say ${c.shut}’s purse is near empty. Somebody ought to buy in.`, (c) => `${c.shut}’s hall is dark tonight. Shame. Good bread there.`] },
-  { ev: 'greet', who: 'lord', when: (c) => !!c.shut, lines: [(c) => `${c.shut} shut? Good. One fewer at the table.`, (c) => `Buy into ${c.shut} now and you own the reopening. Not that I’m telling you.`] },
-  { ev: 'greet', when: (c) => !!c.dear, lines: [(c) => `Everyone’s buying ${c.dear} coin this morning. Dear as gold.`, (c) => `${c.dear} coin’s up again. My sister swears she sold too early.`] },
-  { ev: 'greet', when: (c) => !!c.cheap, lines: [(c) => `${c.cheap} coin’s going for a song at the Mint.`, (c) => `Folk have been dumping ${c.cheap} all day. Cheap, if you’ve the nerve.`] },
-  { ev: 'greet', when: (c) => !!c.leader && !c.leading, lines: [(c) => `${c.leader} leads the season. The Throne’s theirs if nobody stirs.`, (c) => `Most favour’s with ${c.leader} this season, they say.`] },
-  { ev: 'greet', when: (c) => c.leading, lines: [(c) => `${c.house} leads the season! Keep it up, my lord.`, 'The Throne’s yours to lose, they say.'] },
-  { ev: 'greet', who: 'lord', when: (c) => c.leading, lines: ['Leading the season, are we? Seasons end.', (c) => `Enjoy the top while it lasts, ${c.house}.`] },
   { ev: 'greet', when: (c) => !!c.lastWin, lines: [(c) => `${c.lastWin} took the last cup. Never saw it coming.`, (c) => `Lost a week’s wage on the race. Should’ve backed ${c.lastWin}.`] },
   { ev: 'bumped', lines: ['Oi! Watch it!', 'Steady on!', 'The road’s wide enough for two, my lord.', 'Mind where you’re going.'] },
   { ev: 'bumped', who: 'soldier', lines: ['Hands off the uniform.', 'Do that again and we’ll talk at the gate.'] },
@@ -124,11 +117,9 @@ const CHATS: ((n: ReturnType<typeof news>) => Chat | undefined)[] = [
   () => [['The ravens were out at dawn.', 'Means a lord’s writing to the Throne. Mark me.']],
   () => [['My cousin swears the Library dice are loaded.', 'The chain replays every throw. He’s just bad at dice.']],
   () => [['Who’s that walking?', 'A lord, by the boots. Look busy.']],
+  () => [['They say a stranger is riding for the throne.', 'Beat every lord at their own game? Nobody has done that since the old king.']],
+  () => [['The lords are nervous, I hear.', 'Good. They’ve had it easy since the old king died.']],
   () => [['The bridge toll went up.', 'It did not. You just got poorer.']],
-  (n) => n.shut ? [[`${n.shut} shut its doors, did you hear?`, 'A run, they said. Everyone sold at once.'], ['Will it open again?', 'If somebody buys in. Not me.']] : undefined,
-  (n) => n.dear ? [[`Everyone’s after ${n.dear} coin.`, 'Then I’m selling mine. Buy low, sell to the crowd.']] : undefined,
-  (n) => n.cheap ? [[`${n.cheap} coin’s cheap today.`, 'Cheap for a reason, I expect.']] : undefined,
-  (n) => n.leader ? [['Who’s for the Throne this season?', `${n.leader}, unless someone gets busy.`]] : undefined,
   (n) => n.lastWin ? [['Did you see the last race?', `${n.lastWin} by a nose. I had my boots on it.`], ['Your boots?', 'Well. Had.']] : undefined,
 ];
 let nextChat = 0;

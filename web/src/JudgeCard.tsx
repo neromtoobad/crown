@@ -7,7 +7,7 @@ import { TOUCH, openPanel, usePlay } from './realm/play.ts';
 import { HOUSES } from './realm/layout.ts';
 import { STABLES } from './realm/places.ts';
 import { doorOf } from './realm/rooms.ts';
-import { MISSIONS } from './realm/missions.ts';
+import { nextHouse } from './realm/missions.ts';
 import { waypoint } from './Radar.tsx';
 import { join } from './chain/game.ts';
 import { CONTRACT, EXPLORER, chain, units, useChain } from './chain/evm.ts';
@@ -38,22 +38,22 @@ export function JudgeCard() {
 
   const me = c.me, acct = c.account;
   const house = me?.house ?? p.seat?.house ?? 0, h = HOUSES[house];
-  const gate = MISSIONS.find((m) => m.seal === 'Gate')!.giver.at;
+  const first = nextHouse() ?? house, f = HOUSES[first];
 
   const lines: { claim: string; how: string; expect: string; done: boolean; act?: [string, () => void] }[] = [
     {
-      claim: 'Houses are teams you join for the season',
-      how: `Joins House ${h.name} for this season`,
-      expect: 'the Realm records you as its player until the season turns; its player count goes up',
+      claim: 'Your banner is a house, on chain',
+      how: `Raises the banner of House ${h.name} (the Realm's join)`,
+      expect: 'the Realm records you as one of its players; its player count goes up',
       done: me?.house !== undefined,
-      act: ['Join now', () => { void join(house).catch(() => {}); }],
+      act: ['Raise it now', () => { void join(house).catch(() => {}); }],
     },
     {
-      claim: 'Hall entries are paid in $CROWN and count as favour',
-      how: `Walk into your hall at ${h.seat} and play one round`,
-      expect: '85% of the entry goes to the season pot, 10% to the treasury, 5% is burned, and all of it is favour for your house',
-      done: (me?.plays ?? 0) > 0 && units(me?.favour) > 0,
-      act: ['Route to the hall', () => route([doorOf(h).x, doorOf(h).z])],
+      claim: 'Hall rounds are paid in $CROWN',
+      how: `Ride to the hall at ${f.seat} and play one round`,
+      expect: '85% of the entry goes to the prize pot, 10% to the treasury and 5% is burned',
+      done: (me?.plays ?? 0) > 0,
+      act: ['Route to the hall', () => route([doorOf(f).x, doorOf(f).z])],
     },
     {
       claim: 'Races are run and settled by the contract',
@@ -61,13 +61,6 @@ export function JudgeCard() {
       expect: 'your $CROWN goes into the pool; after the race the contract runs the same race you watched and pays the winners',
       done: !!me?.raced,
       act: ['Route to the Hippodrome', () => route([STABLES[0], STABLES[1]])],
-    },
-    {
-      claim: 'Seals are kept on chain',
-      how: 'Meet Sten Harrow at the Gate and drive the reins course',
-      expect: 'the Gate seal is written to your account (a 10 $CROWN toll, 85% of it to the season pot)',
-      done: (me?.seals?.length ?? 0) > 0,
-      act: ['Route to the Gate', () => route(gate)],
     },
   ];
   const n = lines.filter((l) => l.done).length;

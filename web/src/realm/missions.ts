@@ -1,16 +1,16 @@
-// The story of a new lord in Vael. The old king is dead and the Ashen Throne stands empty for one season; by the old
-// law it goes to whoever earns the seals of the SEVEN WARDENS, the realm's own judges.
-// Walk into a Warden's yellow marker to hear their trial; the objective shows at the bottom, the radar shows the way.
+// Story mode. The old king of Vael is dead and the Ashen Throne stands empty; by the old law it goes to whoever beats
+// the lord of every house at their own game. Learn the reins with Sten Harrow at the gate, then ride the road from house
+// to house around the realm. Each chapter starts by itself when the last one ends; the objective shows at the bottom and
+// the radar shows the way. The Hippodrome, the Library and the Mint are open any time, outside the story.
 import './bridges.ts'; // sets the Lorimer Bridge's position before the Wardens are placed
 import { BRIDGES } from './bridges.ts';
 import { HIPPODROME, HOUSES, LANDMARKS, ROADS, roadCurve, yardOf } from './layout.ts';
-import { flags, ledger, note, pay } from './ledger.ts';
-import { takeSeal } from '../chain/game.ts';
-import { chain, onChain } from '../chain/evm.ts';
-import { PLACES, STABLES } from './places.ts';
+import { flags, note, pay } from './ledger.ts';
+import { onChain } from '../chain/evm.ts';
+import { ROOM_PLACES, STABLES, gate } from './places.ts';
 import { emitPlay, me, play, hush } from './play.ts';
 import { fanfare, stamp } from './sound.ts';
-import { LIBRARY, doorOf, libDoor } from './rooms.ts';
+import { THRONE_ROOM, doorOf, roomOf, throneDoor } from './rooms.ts';
 import { flagsGame } from '../games/host.ts';
 
 export interface Line { who: string; text: string }
@@ -41,6 +41,10 @@ export interface Mission {
   brief: () => string;
   intro: () => Line[]; steps: Step[]; outro: () => Line[];
   reward: { near: number; renown: number; title?: string };
+  /** The house whose lord you beat in this chapter. */
+  house?: number;
+  /** Starts by itself when it's next on the road (no marker to walk into). */
+  auto?: boolean;
 }
 export interface Giver {
   id: string; name: string; letter: string; body: string; at: [number, number]; face: number;
@@ -58,15 +62,9 @@ const seat = () => play.seat!;
 const mine = () => HOUSES[seat().house];
 const [mx, mz] = LANDMARKS[4].pos;
 const MINT_RY = 0.2;
-/** The rival nearest to Emberfall, who isn't you: your first neighbour to deal with. */
-const rival = () => HOUSES.filter((h) => h.id !== seat().house).sort((a, b) => Math.hypot(...a.pos) - Math.hypot(...b.pos))[0];
-/** A second rival, further off: the one you march on. */
-const enemy = () => HOUSES.filter((h) => h.id !== seat().house && h.id !== rival().id).sort((a, b) => Math.hypot(...a.pos) - Math.hypot(...b.pos))[0];
 const doorAt = (h: number) => { const d = doorOf(HOUSES[h]); return [d.x + Math.sin(d.face) * 3, d.z + Math.cos(d.face) * 3] as [number, number]; };
-const since = (f: { t: number } | undefined, s: Run) => !!f && f.t >= s.t0;
 const sinceStep = (f: { t: number } | undefined, s: Run) => !!f && f.t >= s.stepT0;
 const nth = (n: number) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th');
-const won = (id: string, s: Run) => { const g = flagsGame.last; return !!g && g.t >= s.t0 && g.won && g.id === id; };
 
 // Where the Lorimer Bridge meets the capital's bank: the keeper stands just off the deck on the dry end.
 const bridgeFoot = (): [number, number] => {
@@ -103,194 +101,153 @@ const greywater = () => {
   const c = roadCurve(ROADS.find((r) => r.from === 'capital' && r.to === 0)!);
   return [0.12, 0.2, 0.28, 0.36, 0.44].map((u) => { const p = c.getPointAt(u); return [p.x, p.z] as [number, number]; });
 };
-const hasSeal = (s: string) => saved.seals.includes(s);
-const sealCount = () => saved.seals.length;
-/** How many different halls you've won a round in. */
-const hallsWon = () => ledger.favour.slice(0, 8).filter((f) => f > 0).length;
+
+/** The lords of the eight houses: who waits in each hall, what they say when you walk in, and what they say when
+ *  you beat them. */
+export const LORDS: { name: string; hello: [string, string]; beaten: string }[] = [
+  { name: 'Lady Ashveil', hello: ['So you’re the one riding for the throne. Greywater has buried better.', 'My ships come in by lantern. Repeat the signals and bring them home. Miss one and they hit the rocks.'], beaten: 'Every ship home, and not a hull scraped. Greywater will not stand in your way.' },
+  { name: 'Lord Corrin', hello: ['Redfield feeds this realm, and we don’t bow to hungry strangers.', 'Five axes at the boar. Throw like you mean it.'], beaten: 'Ha! An arm like that could clear a field. Redfield yields.' },
+  { name: 'Lord Velmont', hello: ['Welcome to the cellar. Everyone thinks they can follow the cups.', 'A gold ram under one goblet. Watch my hands. Nobody ever does.'], beaten: 'You watched. Hardly anyone watches. Vinehold drinks to you.' },
+  { name: 'Lady Thorne', hello: ['Quiet. The asp hears everything in Mirefort.', 'Take gold from its basket. When it rises, freeze, or it strikes.'], beaten: 'You kept your nerve. The marsh lets you pass.' },
+  { name: 'Lord Halloway', hello: ['Pinewatch saw you coming a day off. You ride loud.', 'Five arrows down the long range. Mind the wind; it never minds you.'], beaten: 'Patient hands. The owl bows to you, a little.' },
+  { name: 'Lord Draven', hello: ['Stonedeep makes the swords every other house swings.', 'Strike while the steel glows. Make me a blade worth a lord.'], beaten: 'That will hold an edge. So will you. Stonedeep yields.' },
+  { name: 'Queen Marrow', hello: ['High Marrow is cold, and so is its queen.', 'Slide your stones to the lynx mark, and sweep them home.'], beaten: 'Warm hands on cold ice. The mountain lets you down again.' },
+  { name: 'Lord Sorrel', hello: ['From Gullcrest I can see every sail. I saw you coming.', 'Fly my hawk along the cliffs and snatch the gulls.'], beaten: 'The hawk came back to you. It doesn’t do that for many. Gullcrest yields.' },
+];
+
+/** The road: a loop around the realm from the Greywater road, skipping the house whose banner you ride under. */
+const ORDER = [0, 3, 2, 1, 4, 6, 5, 7];
+export const road = () => ORDER.filter((h) => h !== play.seat?.house);
+export const beatenHouse = (h: number) => saved.done.includes(`house-${h}`);
+/** The next house on your road, once you've learned the reins (undefined when every house has yielded). */
+export const nextHouse = () => road().find((h) => !beatenHouse(h));
+const learned = () => saved.done.includes('reins');
+
+/** Whether a hall's doors are open to you: your own, every hall you've beaten, and the next one on the road. */
+export function hallOpen(h: number) {
+  if (h >= HOUSES.length || h === play.seat?.house || beatenHouse(h)) return true;
+  return learned() && nextHouse() === h;
+}
+gate.open = hallOpen;
+/** What the guard says at a barred door. */
+export function barred(h: number): Line[] {
+  const n = nextHouse();
+  const why = !learned()
+    ? 'Learn the reins with Sten Harrow at the gate of Emberfall first.'
+    : n !== undefined ? `${LORDS[h].name} will see you when your road brings you here. For now it runs to ${HOUSES[n].seat}.` : '';
+  return [{ who: `A guard of House ${HOUSES[h].name}`, text: `The hall is barred to you, stranger. ${why}` }];
+}
+
+const THRONE_AT = () => { const p = ROOM_PLACES.find((x) => x.id === 'throne-council')!; return [p.x, p.z] as [number, number]; };
+
+/** One chapter for each house: ride there, go into the hall, hear its lord, beat them at the hall's game. */
+function chapter(h: number): Mission {
+  const x = HOUSES[h], lord = LORDS[h], room = roomOf(h);
+  const giver: Giver = { id: `lord-${h}`, name: lord.name, letter: x.name[0], body: x.lord, at: yardOf(x), face: 0 };
+  return {
+    id: `house-${h}`, title: `${room.gameName} at ${x.seat}`, giver, house: h, auto: true,
+    needs: () => learned() && nextHouse() === h,
+    brief: () => `Beat ${lord.name} at ${room.gameName} in the hall of House ${x.name}.`,
+    intro: () => {
+      const done = road().filter(beatenHouse).length;
+      return [{ who: 'The Chronicle', text: done === 0
+        ? `The first road runs to ${x.seat}, in the ${x.land}. ${lord.name} of House ${x.name} waits in the hall.`
+        : `${done} ${done === 1 ? 'house has' : 'houses have'} yielded. The road runs on to ${x.seat}, in the ${x.land}, where ${lord.name} of House ${x.name} waits.` }];
+    },
+    steps: [
+      { text: () => `Ride to **${x.seat}** and go into the **hall of House ${x.name}**`, target: () => doorAt(h), check: () => play.inside === h },
+      { text: () => `Beat **${lord.name}** at **${room.gameName}**`, target: () => (play.inside === h ? undefined : doorAt(h)),
+        check: (s) => { const g = flagsGame.last; return !!g && g.t >= s.stepT0 && g.won && g.house === h; },
+        lines: () => lord.hello.map((text) => ({ who: lord.name, text })) },
+    ],
+    outro: () => [{ who: lord.name, text: lord.beaten }],
+    reward: { near: 5, renown: 1 },
+  };
+}
 
 export const MISSIONS: Mission[] = [
   {
-    id: 'gate', title: 'The Reins', giver: G('harrow'), seal: 'Gate',
+    id: 'reins', title: 'The Reins', giver: G('harrow'),
     brief: () => 'Learn the reins: drive the markers down the Greywater road against the clock.',
     intro: () => [
-      { who: 'Sten Harrow', text: 'Another hopeful at my gate. Good. The realm needs a few.' },
-      { who: 'Sten Harrow', text: 'Here is how it works. The king is dead. Seven of us are Wardens of Vael, and whoever earns all seven of our seals before the season ends sits the Ashen Throne.' },
-      { who: 'Sten Harrow', text: 'Mine is the first. A lord who can’t drive can’t hold a realm. Whistle for your chariot with C, climb up with E, and take the Greywater markers in under a minute and a half.' },
+      { who: 'Sten Harrow', text: 'Another hopeful at my gate. Good. The realm needs one.' },
+      { who: 'Sten Harrow', text: 'The king is dead and the Ashen Throne is empty. By the old law, whoever beats every lord of Vael at their own game sits it.' },
+      { who: 'Sten Harrow', text: 'But the houses are far apart, and a lord who can’t drive never reaches them. Whistle for your chariot with C, climb up with E, and take the Greywater markers in under a minute and a half.' },
     ],
     steps: [
       { text: () => 'Get in your **chariot** (C calls it, E climbs up)', target: () => [me.car.x, me.car.z], check: () => play.driving },
       { text: () => 'Drive through the **markers** on the Greywater road', gates: greywater, limit: () => 90, target: () => greywater()[0] },
     ],
-    outro: () => [
-      { who: 'Sten Harrow', text: 'You drive like someone who means to arrive. The seal of the Gate is yours.' },
-      { who: 'Sten Harrow', text: 'Press J for your Seal Book. Next, Corwin Aldous at the Mint. Nobody sits a throne without coin.' },
-    ],
+    outro: () => {
+      const first = road()[0];
+      return [
+        { who: 'Sten Harrow', text: 'You drive like someone who means to arrive.' },
+        { who: 'Sten Harrow', text: `Your road starts at ${HOUSES[first].seat}. ${LORDS[first].name} keeps the first hall. Press J any time to see the whole road.` },
+      ];
+    },
     reward: { near: 3, renown: 1 },
   },
+  ...ORDER.map(chapter),
   {
-    id: 'mint', title: 'Coin of the Realm', giver: G('aldous'), needs: () => hasSeal('Gate'), seal: 'Mint',
-    brief: () => (onChain() ? `Join House ${mine().name} at the Mint for the season, then enter your own hall and play its game once.` : `Stand with House ${mine().name} at the Mint, then enter your own hall and play its game once.`),
-    intro: () => onChain() ? [
-      { who: 'Corwin Aldous', text: 'A seat is a chair until there’s coin under it.' },
-      { who: 'Corwin Aldous', text: 'There’s one coin in Vael now: the crown. The houses are teams, and you sign for one each season, here at my counter. Everything you pay into a hall counts as favour for it.' },
-      { who: 'Corwin Aldous', text: 'Then go home and play your hall once. When the season ends, the house with the most favour takes the pot.' },
-    ] : [
-      { who: 'Corwin Aldous', text: 'A seat is a chair until there’s coin under it.' },
-      { who: 'Corwin Aldous', text: 'There’s one coin in Vael: the crown. The houses are teams, and you stand with one each season, here at my counter. Everything you pay into a hall counts as favour for it.' },
-      { who: 'Corwin Aldous', text: 'Then go home and play your hall once. When the season ends, the house with the most favour takes the pot. (This is practice crown. Sign in and it’s the real test token.)' },
+    id: 'crown', title: 'The Ashen Throne', giver: G('palomir'), auto: true,
+    needs: () => learned() && nextHouse() === undefined,
+    brief: () => 'Every house has yielded. Finish in the top three at the Hippodrome, then take the Ashen Throne in Emberfall.',
+    intro: () => [
+      { who: 'The Chronicle', text: 'Every house of Vael has yielded. One road is left.' },
+      { who: 'Idris Palomir', text: 'The lords have spoken for you. Now the crowd must. Take a podium at the Hippodrome, then come and sit the throne.' },
     ],
     steps: [
-      { text: () => (onChain() ? `Join **House ${mine().name}** for the season at the **Mint counter**` : `Stand with **House ${mine().name}** at the **Mint counter**`), target: () => { const p = PLACES.find((x) => x.id === 'mint')!; return [p.x, p.z]; },
-        check: (s) => (onChain() ? chain.me?.house !== undefined : since(flags.bought, s) && flags.bought!.h === seat().house) },
-      { text: () => `Ride home and enter **your hall** at ${mine().seat}`, target: () => doorAt(seat().house), check: () => play.inside === seat().house },
-      { text: () => `Play **${mine().name}’s game** in your hall (the house stands you the first round)`, target: () => doorAt(seat().house), check: (s) => { const g = flagsGame.last; return !!g && g.t >= s.stepT0 && g.house === seat().house; } },
+      { text: () => 'Finish in the **top three** of a race at the **Hippodrome** (drive from the stables)', target: () => STABLES,
+        check: (s) => sinceStep(flags.race, s) && flags.race!.place <= 3 },
+      { text: () => (play.inside === THRONE_ROOM ? 'Walk up to the **Ashen Throne**' : 'Ride to **Emberfall** and enter the **hall of the Ashen Throne**'),
+        target: () => (play.inside === THRONE_ROOM ? THRONE_AT() : throneDoor().out),
+        check: () => play.inside === THRONE_ROOM && Math.hypot(me.x - THRONE_AT()[0], me.z - THRONE_AT()[1]) < 5,
+        lines: () => [{ who: 'Merrik Marlowe', text: `${nth(flags.race?.place ?? 3)}! They were chanting a name up there. Go on, the hall of the throne is open.` }] },
     ],
     outro: () => [
-      { who: 'Your steward', text: 'Word from the Mint, my lord: Master Aldous has sent his seal. He says you understand what a coin is for.' },
-      { who: 'Your steward', text: 'The other Wardens will see you now, in any order you like. The Seal Book (J) has them all.' },
-    ],
-    reward: { near: 2, renown: 1 },
-  },
-  {
-    id: 'bridge', title: 'Don’t Trust, Verify', giver: G('lorimer'), needs: () => hasSeal('Mint'), seal: 'Bridge',
-    brief: () => 'Win the Vintner’s Cups in House Velmont’s cellar at Vinehold.',
-    intro: () => [
-      { who: 'Edric Lorimer', text: 'A bridge you can’t check is a long way down. I don’t take anyone’s word for what’s on the other side.' },
-      { who: 'Edric Lorimer', text: 'The vintner at Vinehold swears you can’t follow his cups. Prove him wrong. The chain replays every shuffle, so it will know. Watch everything; trust nothing.' },
-    ],
-    steps: [{ text: () => 'Win **the Vintner’s Cups** in House Velmont’s hall at **Vinehold**', target: () => doorAt(2), check: (s) => won('cups', s) }],
-    outro: () => [{ who: 'Edric Lorimer', text: 'Verified. The seal of the Bridge, and my respect, which is harder to get.' }],
-    reward: { near: 4, renown: 1 },
-  },
-  {
-    id: 'lighthouse', title: 'Count Every Ship', giver: G('garrow'), needs: () => hasSeal('Mint'), seal: 'Lighthouse',
-    brief: () => 'Bring six ships in with the lantern signals in House Ashveil’s hall at Greywater.',
-    intro: () => [
-      { who: 'Alaric Garrow', text: 'I count every ship that comes into Greywater. Every one, every season. The count tells you where the realm is going before the realm knows.' },
-      { who: 'Alaric Garrow', text: 'Ashveil’s signal hall talks the ships in by lantern. Go and bring me six.' },
-    ],
-    steps: [{ text: () => 'Bring six ships in at **Lantern Signals**, House Ashveil’s hall in **Greywater**', target: () => doorAt(0), check: (s) => won('signals', s) }],
-    outro: () => [{ who: 'Alaric Garrow', text: 'Six, logged. That’s a good season for one evening. The seal of the Lighthouse.' }],
-    reward: { near: 4, renown: 1 },
-  },
-  {
-    id: 'library', title: 'Read the Table', giver: G('quillon'), needs: () => hasSeal('Mint'), seal: 'Library',
-    brief: () => (onChain() ? 'Go into Quillon’s Library and win a bid against Hobb’s cup (10 $CROWN, settled by the contract).' : 'Go into Quillon’s Library and beat Hobb at Liar’s Dice (stake 1 gold).'),
-    intro: () => [
-      { who: 'Hobb Quillon', text: 'Sit down. Every lord in Vael bluffs. Very few do it well, and I’ve watched most of them try.' },
-      { who: 'Hobb Quillon', text: 'Liar’s Dice. Five each, under the cup. Come inside, sit across from me, and beat me. Then the Library’s seal is yours.' },
-    ],
-    steps: [{ text: () => (play.inside === LIBRARY ? 'Sit down at the **dice table** under the dome and beat Hobb Quillon' : 'Go into **Quillon’s Library** and beat Hobb Quillon at **Liar’s Dice**'), target: () => (play.inside === LIBRARY ? undefined : libDoor().out), check: (s) => won('dice', s) }],
-    outro: () => [{ who: 'Hobb Quillon', text: 'Well played. I’ll be thinking about that last call for a week. The seal of the Library.' }],
-    reward: { near: 4, renown: 1 },
-  },
-  {
-    id: 'hippodrome', title: 'Blood on the Sand', giver: G('marlowe'), needs: () => hasSeal('Mint'), seal: 'Hippodrome',
-    brief: () => 'Drive for your house at the Hippodrome and finish in the top four.',
-    intro: () => [
-      { who: 'Merrik Marlowe', text: 'Eight houses, eight teams, one line. Fast is the only speed I respect.' },
-      { who: 'Merrik Marlowe', text: 'Take the reins for your house. Top four and the seal of the Hippodrome is yours. Inside lanes are short. Crowded too.' },
-    ],
-    steps: [{ text: () => `Drive at the **Hippodrome** (the stables) and finish in the **top four**`, target: () => STABLES,
-      check: (s) => since(flags.race, s) && flags.race!.place <= 4,
-      fail: (s) => (since(flags.race, s) && flags.race!.place > 4 ? `You finished ${nth(flags.race!.place)}. The crowd wants better.` : undefined) },
-      // On gold the seal needs what the contract can see: a bet on one of its races. (The practice purse skips this.)
-      { text: () => 'Now back a team in a race, from the stands at the **Hippodrome**', target: () => STABLES,
-        check: () => !onChain() || !!chain.me?.raced }],
-    outro: () => [{ who: 'Merrik Marlowe', text: `${nth(flags.race?.place ?? 4)}. They were chanting a name up there. The seal of the Hippodrome.` }],
-    reward: { near: 5, renown: 2 },
-  },
-  {
-    id: 'throne', title: 'The Ashen Throne', giver: G('palomir'), needs: () => ['Gate', 'Mint', 'Bridge', 'Lighthouse', 'Library', 'Hippodrome'].every(hasSeal), seal: 'Throne',
-    brief: () => 'Hold six seals, win in three different halls, then win the Crown Race outright.',
-    intro: () => [
-      { who: 'Idris Palomir', text: 'I laid these roads so that anyone could walk them, and here you are with six seals. Pay attention now; it’s all you need.' },
-      { who: 'Idris Palomir', text: 'A throne is held by the houses, not the Wardens. Win the favour of three halls, then win the Crown Race outright.' },
-    ],
-    steps: [
-      { text: () => `Win a round in **three different halls** (${Math.min(3, hallsWon())} / 3)`, check: () => hallsWon() >= 3 },
-      { text: () => 'Win the **Crown Race** at the Hippodrome: first across the line', target: () => STABLES,
-        check: (s) => sinceStep(flags.race, s) && flags.race!.place === 1,
-        fail: (s) => (sinceStep(flags.race, s) && flags.race!.place > 1 ? `${nth(flags.race!.place)} is not first.` : undefined) },
-    ],
-    outro: () => [
-      { who: 'Idris Palomir', text: `Seven seals. By the old law of Vael, the Ashen Throne belongs to House ${mine().name} for this season.` },
-      { who: 'The Chronicle', text: `In the year of the empty throne, a lord of House ${mine().name} rode in through the Harrow Gate with nothing, and left with the crown.` },
+      { who: 'Idris Palomir', text: `By the old law of Vael, the Ashen Throne is yours, ${play.seat?.name ?? 'stranger'}.` },
+      { who: 'The Chronicle', text: `A stranger under the banner of House ${mine().name} rode in through the Harrow Gate with nothing, beat every lord of the realm at their own game, and left with the crown.` },
     ],
     reward: { near: 25, renown: 5, title: 'Keeper of the Ashen Throne' },
-  },
-  // ---- Side work: not seals, but coin and renown.
-  {
-    id: 'raven', title: 'Words on the Wind', giver: G('ysolde'), needs: () => hasSeal('Mint'),
-    brief: () => `Send a raven to House ${rival().name} and meet their lord.`,
-    intro: () => [
-      { who: 'Ysolde', text: 'Ravens are cheaper than armies, my lord. Usually.' },
-      { who: 'Ysolde', text: `House ${rival().name} sits closest to the throne. Send them word. If they answer, ride to ${rival().seat} and look their lord in the eye.` },
-    ],
-    steps: [
-      { text: () => `Send a **raven** to House ${rival().name} from the **rookery**`, target: () => [77, -37], check: (s) => since(flags.raven, s) && flags.raven!.to === rival().id },
-      { text: () => `Ride to **${rival().seat}** and meet the lord of House ${rival().name}`, target: () => yardOf(rival()), r: 16,
-        lines: () => [{ who: 'Ysolde', text: `An answer already. They'll receive you on the green before ${rival().seat}.` }] },
-    ],
-    outro: () => [
-      { who: `Lord of House ${rival().name}`, text: 'Your raven found me. Bold, for a house so young.' },
-      { who: `Lord of House ${rival().name}`, text: 'We are watching your coin. If it rises, we will be friends. If it falls, we will be heirs.' },
-    ],
-    reward: { near: 3, renown: 1 },
-  },
-  {
-    id: 'march', title: 'Iron', giver: G('brannoc'), needs: () => saved.done.includes('raven'),
-    brief: () => `Muster a march on House ${enemy().name} and scout their walls.`,
-    intro: () => [
-      { who: 'Captain Brannoc', text: `Words did not work on House ${enemy().name}. Then iron will.` },
-      { who: 'Captain Brannoc', text: 'Muster at the Harrow Gate, then ride ahead. I want eyes on their walls before our banners reach them.' },
-    ],
-    steps: [
-      { text: () => `Muster a **march** on House ${enemy().name} at the **Harrow Gate**`, target: () => LANDMARKS[6].pos, check: (s) => since(flags.march, s) && flags.march!.to === enemy().id },
-      { text: () => `Ride ahead to the gates of **${enemy().seat}**`, target: () => doorAt(enemy().id), r: 30 },
-    ],
-    outro: () => [{ who: 'Captain Brannoc', text: 'Their walls are thin on the river side. Our column will be there by dusk. Well ridden, my lord.' }],
-    reward: { near: 4, renown: 2 },
   },
 ];
 
 /** The opening, the first time you take a seat. */
 export const PROLOGUE: Line[] = [
   { who: 'The Chronicle', text: 'The old king of Vael is dead, and the Ashen Throne stands empty.' },
-  { who: 'The Chronicle', text: 'By the old law, the crown goes to whoever earns the seals of the Seven Wardens before the season ends.' },
-  { who: 'The Chronicle', text: 'Eight houses want it. Each strikes its own coin, and every coin a house burns is a vote for it.' },
-  { who: 'The Chronicle', text: 'You are new here: a name, a seat, a borrowed chariot. The Warden of the Gate is waiting. Follow the yellow light.' },
+  { who: 'The Chronicle', text: 'Eight great houses hold the land around it. Each lord keeps a hall, and each hall has its own game.' },
+  { who: 'The Chronicle', text: 'By the old law, whoever beats every lord at their own game takes the throne.' },
+  { who: 'The Chronicle', text: 'You are new here: a name, a banner and a borrowed chariot. Sten Harrow is waiting at the gate. Follow the light.' },
 ];
 
-/** The two scribes in the Library, Claude and Codex, who keep the Seal Book and will tell you what to do next. */
+/** The two scribes in the Library, Claude and Codex, who keep the Road Book and will tell you what to do next. */
 export function scribes(): Line[] {
   const plain = (t: string) => t.replace(/\*\*/g, '');
-  const n = sealCount(), h = nextHint();
+  const n = road().filter(beatenHouse).length, h = nextHint();
   const tips = [
-    'Every round in a hall burns that house’s coin. Your own house’s coin goes up when people play in your hall.',
-    'The lit doors on the keeps are open to anyone. Every hall has its own game, and every round you play there burns that house’s coin: the burn is your favour with it.',
-    'The radar’s yellow letters are the Wardens. The bright beam over the land is where you should be going.',
+    'Every lord plays their own game. Lose a round and you can try again as often as you like.',
+    'The Hippodrome is open whatever the story: drive a chariot, or bet on a race from the stands.',
+    'The bright beam over the land is where the story wants you. The radar points the same way.',
     'At the Hippodrome the inside lane is shortest. Crack the whip on the straights, not in the turns.',
   ];
   return [
-    { who: 'Claude, a scribe', text: n ? `You hold ${n} of the seven seals. ${plain(h.text)}.` : `No seals yet. ${plain(h.text)}.` },
+    { who: 'Claude, a scribe', text: n ? `${n} of ${road().length} houses have yielded to you. ${plain(h.text)}.` : `No house has yielded yet. ${plain(h.text)}.` },
     { who: 'Codex, a scribe', text: tips[(n + Math.floor(Date.now() / 60000)) % tips.length] },
-    { who: 'Claude, a scribe', text: 'Press J whenever you like. The Seal Book has every trial and every hall in it.' },
+    { who: 'Claude, a scribe', text: 'Press J whenever you like. The Road Book has every house on it.' },
   ];
 }
 
-/** What to do next, in a sentence: for the objective line when no trial is running, and for the Scribes. */
+/** What to do next, in a sentence: for the objective line when no chapter is running, and for the Scribes. */
 export function nextHint(): { text: string; target?: [number, number] } {
-  const open = available();
-  if (!open.length) return hasSeal('Throne') ? { text: 'The throne is yours this season. Play the halls, race, and hold it.' } : { text: 'Win rounds in the halls to win their favour.' };
-  // The nearest Warden with a trial for you (Wardens first, then side work).
-  const pickFrom = open.filter((m) => m.seal).length ? open.filter((m) => m.seal) : open;
-  const m = pickFrom.sort((a, b) => Math.hypot(a.giver.at[0] - me.x, a.giver.at[1] - me.z) - Math.hypot(b.giver.at[0] - me.x, b.giver.at[1] - me.z))[0];
-  return { text: `Meet **${m.giver.name}**${m.giver.title ? `, ${m.giver.title},` : ''} for ${m.seal ? `the seal of the **${m.seal}**` : `**${m.title}**`}`, target: m.giver.at };
+  if (!learned()) return { text: 'Meet **Sten Harrow** at the gate of Emberfall to learn the reins', target: G('harrow').at };
+  const h = nextHouse();
+  if (h !== undefined) return { text: `Ride to **${HOUSES[h].seat}** and beat **${LORDS[h].name}** at **${roomOf(h).gameName}**`, target: doorAt(h) };
+  if (!saved.done.includes('crown')) return { text: 'Take a podium at the **Hippodrome**, then the **Ashen Throne** in Emberfall', target: STABLES };
+  return { text: 'The throne is yours. Replay any hall, or race and bet at the **Hippodrome**' };
 }
 
 // ---- The story's state, saved in this browser ----
-const KEY = 'crownfall.story';
+const KEY = 'crown.story';
 interface Saved { done: string[]; renown: number; titles: string[]; seals: string[]; prologue?: boolean }
 const saved: Saved = (() => { try { return { done: [], renown: 0, titles: [], seals: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { done: [], renown: 0, titles: [], seals: [] }; } })();
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* private window */ } };
@@ -310,6 +267,8 @@ export const missionOf = (id: string) => MISSIONS.find((m) => m.id === id)!;
 export function available() {
   return MISSIONS.filter((m) => !saved.done.includes(m.id) && (!m.needs || m.needs()));
 }
+/** The ones you start by walking into a giver's marker (the house chapters start by themselves). */
+export const walkIns = () => available().filter((m) => !m.auto);
 export function current() { return story.run ? { mission: missionOf(story.run.id), step: missionOf(story.run.id).steps[story.run.step] } : undefined; }
 
 export function say(lines: Line[], then?: () => void) {
@@ -365,17 +324,22 @@ function advanceStep() {
 }
 function pass(m: Mission) {
   saved.done.push(m.id);
-  if (m.seal && !saved.seals.includes(m.seal)) saved.seals.push(m.seal);
   // Wax on parchment, then the horns.
-  stamp(); setTimeout(() => fanfare(!!m.seal), 350);
+  stamp(); setTimeout(() => fanfare(m.house !== undefined || m.id === 'crown'), 350);
   saved.renown += m.reward.renown;
   if (m.reward.title) saved.titles.push(m.reward.title);
   persist();
-  // On gold the seal is taken on chain (the contract checks what it can see). The mission's gold is a practice reward.
+  // The story is kept in this browser. On the practice purse a chapter pays practice $CROWN; on chain the halls, races
+  // and bets you played along the way were the real transactions.
   const live = onChain();
-  if (live && m.seal) void takeSeal(SEALS.indexOf(m.seal));
-  else pay(m.reward.near * 10, `Mission passed: ${m.title}`);
-  story.card = { kind: 'passed', title: m.seal ? `Seal of the ${m.seal}` : 'Mission passed', sub: `${m.title}${live ? (m.seal ? ` · sealed${m.seal === 'Gate' ? ' (10 $CROWN toll)' : ''}` : '') : ` · +${m.reward.near * 10} practice $CROWN`} · renown +${m.reward.renown}${m.reward.title ? ` · ${m.reward.title}` : ''}`, t: performance.now() };
+  if (!live) pay(m.reward.near * 10, `Chapter done: ${m.title}`);
+  const n = road().filter(beatenHouse).length;
+  story.card = {
+    kind: 'passed',
+    title: m.house !== undefined ? `House ${HOUSES[m.house].name} yields` : m.id === 'crown' ? 'The throne is yours' : 'Chapter done',
+    sub: [m.title, m.house !== undefined ? `${n} of ${road().length} houses` : '', live ? '' : `+${m.reward.near * 10} practice $CROWN`, m.reward.title ?? ''].filter(Boolean).join(' · '),
+    t: performance.now(),
+  };
   emitPlay();
 }
 export function fail(reason: string) {
@@ -409,9 +373,12 @@ export function tickStory() {
   if (!saved.prologue) { saved.prologue = true; persist(); say(PROLOGUE); return; }
   const c = current();
   if (!c) {
-    // Walk into a giver's marker to start their next mission.
-    if (play.racing || play.panel) return;
-    for (const m of available()) {
+    if (play.racing || play.panel || play.game) return;
+    // The next chapter on the road starts by itself, once the last one's card has gone.
+    const auto = available().find((m) => m.auto);
+    if (auto) { if (!story.card) start(auto); return; }
+    // Walk into a giver's marker to start their mission.
+    for (const m of walkIns()) {
       const [gx, gz] = m.giver.at;
       if (Math.hypot(me.x - gx, me.z - gz) < 2.6 && !play.driving) { start(m); return; }
     }

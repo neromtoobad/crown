@@ -7,7 +7,7 @@ import { useSyncExternalStore, type FC } from 'react';
 import { ledger, note, pay, playBurn, spend } from '../realm/ledger.ts';
 import { emitPlay, hush, hushed, isAction, play, takePressed } from '../realm/play.ts';
 import { LIBRARY, hallHouse, roomOf, type GameId, type Room } from '../realm/rooms.ts';
-import { JUDGED, LIB_STAKE, enterHall, entryOf, finishHall, hallSeed, held, library, type Library } from '../chain/game.ts';
+import { JUDGED, LIB_STAKE, enterHall, entryOf, finishHall, hallSeed, held, join, joinedHouse, library, type Library } from '../chain/game.ts';
 import { hallPlay } from './seeded.ts';
 import { sting } from '../realm/sound.ts';
 import { onChain } from '../chain/evm.ts';
@@ -103,7 +103,9 @@ export function beginRound() {
     const cost = lib ? LIB_STAKE : entryOf(r.house, def.entry);
     if (held(r.house) < cost) { session.error = `You need ${cost} $CROWN for the ${lib ? 'stake' : 'entry'}. Claim some at the Aldous Mint.`; emitPlay(); return; }
     session.busy = true; session.error = ''; emitPlay();
-    enterHall(r.house, lib).then(async (id) => {
+    // The contract only takes a hall round from a player who has joined a house: raise your banner first, quietly.
+    const ready = !lib && joinedHouse() === undefined && play.seat ? join(play.seat.house) : Promise.resolve();
+    ready.then(() => enterHall(r.house, lib)).then(async (id) => {
       // Your dice were rolled on chain in the staking block: read them back before sitting down.
       if (lib) session.lib = await library(id).catch(() => undefined);
       // Cups and Signals are played from the seed the contract rolled, so it can replay the round and judge it.

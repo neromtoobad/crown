@@ -7,6 +7,8 @@ import './realm/caller.ts'; // the race caller listens to the race from here on
 import { NearMark, RobinhoodChain } from './NearMark.tsx';
 import { M, back, betsOpen, crack, laneLen, laneR, live as liveRace, odds, setWatch, standings, toOff, useRace } from './realm/race.ts';
 import { ADDR, EXPLORER, onChain, useChain } from './chain/evm.ts';
+import { join } from './chain/game.ts';
+import { play } from './realm/play.ts';
 import { MIN_BET, WHIP_COST, WHIP_SECS, bet, callRace, collect, whip, winnings } from './chain/races.ts';
 import { rivalOf, useRivals, type Feed } from './chain/rivals.ts';
 import { fmt } from './realm/ledger.ts';
@@ -103,12 +105,12 @@ export function RaceHud() {
       />
       {myBet > 0 && <div className="slip">Your bets: {mine.map((b, h) => (b > 0 ? `${fmt(b)} $CROWN on ${HOUSES[h].name}` : '')).filter(Boolean).join(', ')}.</div>}
       {whipOpen && whipHouse !== undefined && (
-        <button className="whip" disabled={busy || whipsLeft <= 0 || c.balance < WHIP_COST || c.me?.house === undefined} onClick={() => void whip(whipHouse).catch(() => {})}>
+        <button className="whip" disabled={busy || whipsLeft <= 0 || c.balance < WHIP_COST} onClick={() => void (c.me?.house === undefined && play.seat ? join(play.seat.house) : Promise.resolve()).then(() => whip(whipHouse)).catch(() => {})}>
           Crack the whip for {HOUSES[whipHouse].name}
-          <small>{whipsLeft} left · {WHIP_COST} $CROWN, counted as favour{c.me?.house === undefined ? ' · join a house at the Mint first' : c.balance < WHIP_COST ? ` · you hold ${fmt(c.balance)}` : ''}</small>
+          <small>{whipsLeft} left · {WHIP_COST} $CROWN{c.balance < WHIP_COST ? ` · you hold ${fmt(c.balance)}` : ''}</small>
         </button>
       )}
-      {whipOpen && whipHouse === undefined && <div className="slip">Back a team to crack the whip for it. A whip costs {WHIP_COST} $CROWN and counts as favour for your house.</div>}
+      {whipOpen && whipHouse === undefined && <div className="slip">Back a team to crack the whip for it. A whip costs {WHIP_COST} $CROWN.</div>}
       {!cv.settled && cv.startMs !== undefined && !whipOpen && <div className="slip">The whips are in. The contract is running the race to settle it; the realm pays that gas (about 0.0001 ETH).</div>}
       {cv.settled && pays > 0 && <button className="whip" disabled={busy} onClick={() => void collect().catch(() => {})}>{cv.voided ? `Take back your ${fmt(pays)} $CROWN` : `Collect ${pays.toFixed(2)} $CROWN`}</button>}
       {cv.settled && cv.ticket?.claimed && <div className="slip">Collected. The $CROWN is in your account.</div>}

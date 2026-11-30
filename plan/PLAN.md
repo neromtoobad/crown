@@ -1,6 +1,6 @@
 # Crown: the plan
 
-Draft 1, 29 Nov 2026. This is the research behind each choice: [RESEARCH.md](RESEARCH.md).
+Draft 1, 29 Nov 2026. Updated 30 Nov 2026: story mode replaces seasons for now (see "Story mode"). This is the research behind each choice: [RESEARCH.md](RESEARCH.md).
 
 ## The goal
 
@@ -92,14 +92,20 @@ The aim is to be one of the biggest crypto games. That only happens if people pl
   - live whips
   - races settled on chain from a seed nobody can predict
   - spectators can back a team with small, capped stakes
-- **The story:**
-  - The Seven Wardens' trials become the new-player path.
-  - The throne is the season's crown.
-  - Rename the Wardens to our own characters. They were named after the NEAR judges.
-- **The AI rival lords:**
-  - They hold the token, enter halls and races, form alliances against the leading house and taunt you.
-  - Players can follow one or challenge one.
-  - This is something few games have.
+- **The story (now story mode, below):** the Seven Wardens' trials are replaced by a road through the houses.
+- **The AI rival lords:** now the story's opponents. Each lord waits in their own hall and you beat them at their own game.
+
+### Story mode (decided 30 Nov 2026)
+
+The user's call: no seasons for now. Crown is a story you play through, simple and fun first.
+
+- **The road:** you learn the reins on the Greywater road, then ride from house to house in a loop around the realm: Ashveil, Thorne, Velmont, Corrin, Halloway, Marrow, Draven, Sorrel (skipping the house whose banner you ride under).
+- **Each chapter:** ride to the house, walk into its hall, hear its lord, and beat them at the hall's game. Then the next house opens.
+- **Locked and open:** halls you haven't reached are barred. Halls you've beaten stay open to replay, and so does your own.
+- **Open any time:** the Hippodrome (drive or bet on the races), Quillon's Library (Liar's Dice) and the Aldous Mint.
+- **The finale:** with every house beaten, finish on the podium in the Crown Race, then take the Ashen Throne in Emberfall.
+- **On chain:** every hall round, race bet and Library stake is still a real $CROWN transaction on Robinhood Chain testnet. The contract's seasons still run underneath, but the game no longer shows them; joining a house happens quietly on your first hall round.
+- **Later, not now:** multiplayer and players adding their own characters. Seasons, favour and the house war can come back with multiplayer.
 
 ### What's new
 - **The character creator:** body, face, outfit and house colours. Your character is yours and gear shows on it.

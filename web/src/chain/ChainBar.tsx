@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { NearMark } from '../NearMark.tsx';
 import { EXPLORER, chain, disconnect, onChain, openSignIn, refresh, restore, short, useChain } from './evm.ts';
 import { startRacePolling } from './races.ts';
-import { TOUCH, openPanel, wallet } from '../realm/play.ts';
+import { TOUCH, wallet } from '../realm/play.ts';
 import { fmt } from '../realm/ledger.ts';
 import { OFFLINE } from '../realm/offline.ts';
 
@@ -34,7 +34,6 @@ export function ChainBar() {
           <NearMark size={13} />
           <a href={`${EXPLORER}/address/${c.account}`} target="_blank" rel="noreferrer"><b>{c.me?.name || short(c.account)}</b></a>
           <span>{fmt(c.balance)} $CROWN · {c.eth < 0.00001 ? 'out of gas' : `${c.eth.toFixed(5)} ETH`}</span>
-          <button className="board-btn" onClick={() => openPanel({ id: 'board', verb: 'Read', what: 'the leaderboard', panel: 'board' })} title="The leaderboard">Board</button>
           <button onClick={() => void disconnect()} aria-label="Sign out">×</button>
         </div>
       ) : (

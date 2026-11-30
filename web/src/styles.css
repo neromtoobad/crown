@@ -759,3 +759,16 @@ html.touch .judge.shut { width: auto; }
 
 a.proof-link { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 footer a { color: var(--gold); margin: 0 10px; }
+
+/* The road bar: one house crest per chapter, lit in the house's colour once its lord yields. */
+.roadbar i { width: 30px; height: 30px; overflow: hidden; }
+.roadbar i img { width: 22px; height: 22px; opacity: 0.35; filter: grayscale(1); }
+.roadbar i.on { background: var(--c); border: 1px solid rgba(0, 0, 0, 0.6); }
+.roadbar i.on img { opacity: 1; filter: none; }
+.roadbar i.next { border: 2px solid #ffd23f; box-shadow: 0 0 8px rgba(255, 210, 63, 0.6); }
+.roadbar i.next img { opacity: 0.85; filter: none; }
+.book .road .wax { font: 700 14px/1 var(--display); color: #f6e7c4; }
+.book .road li.done .wax { background: var(--c, #8f1d17); color: #fff; border: 1px solid rgba(0, 0, 0, 0.5); }
+.book .road li.open { border-color: rgba(255, 210, 63, 0.6); }
+.book .road li.open .state { color: #ffd23f; }
+.panel .road { margin-top: 10px; }
