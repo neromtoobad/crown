@@ -5,7 +5,7 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import { surfaced } from './materials.ts';
-import { isLux3d, kitUrl } from './kit.ts';
+import { inBuildSet, kitUrl } from './kit.ts';
 import * as THREE from 'three';
 import { walkY } from './bridges.ts';
 import { addBox, addCircle, free, solid } from './collide.ts';
@@ -184,7 +184,7 @@ function LooseProps({ items, kind }: { items: Loose[]; kind: 'crate' | 'barrel' 
     geo.translate(-c.x, -c.y, -c.z).scale((s[0] * M) / size.x, (s[1] * M) / size.y, (s[2] * M) / size.z);
     const mat = (mesh!.material as THREE.MeshStandardMaterial).clone();
     mat.roughness = 0.9; mat.metalness = 0;
-    if (!isLux3d(`props/${kind}`)) surfaced(mat, geo, 1.4 / M);
+    if (!inBuildSet(`props/${kind}`)) surfaced(mat, geo, 1.4 / M);
     return { geo, mat };
   }, [gltf, s]);
   const ref = useRef<THREE.InstancedMesh>(null);

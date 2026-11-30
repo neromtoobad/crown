@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useProgress } from '@react-three/drei';
 import { useBoot } from './realm/play.ts';
+import { RobinhoodChain } from './NearMark.tsx';
 
 const LINES = ['Raising the keeps', 'Filling the river', 'Planting the forests', 'Saddling the horses', 'Lighting the halls'];
 
@@ -23,6 +24,7 @@ export function Loader() {
         <div className="loader-sub">The realm of Vael</div>
         <div className="loader-bar"><i style={{ width: `${Math.max(pct, Loader.last = Math.max(Loader.last, pct))}%` }} /></div>
         <div className="loader-line">{ready ? 'Enter' : `${LINES[line]}…`}</div>
+        <div className="loader-on"><span>Built on</span><RobinhoodChain h={22} /></div>
       </div>
     </div>
   );

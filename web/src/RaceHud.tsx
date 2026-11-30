@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { HOUSES } from './realm/layout.ts';
 import './realm/caller.ts'; // the race caller listens to the race from here on
-import { NearMark } from './NearMark.tsx';
+import { NearMark, RobinhoodChain } from './NearMark.tsx';
 import { M, back, betsOpen, crack, laneLen, laneR, live as liveRace, odds, setWatch, standings, toOff, useRace } from './realm/race.ts';
 import { ADDR, EXPLORER, onChain, useChain } from './chain/evm.ts';
 import { MIN_BET, WHIP_COST, WHIP_SECS, bet, callRace, collect, whip, winnings } from './chain/races.ts';
@@ -118,7 +118,8 @@ export function RaceHud() {
       <Rivals feed={feed} race={cv.n} />
       <div className="foot">
         <span className="mono">{cv.startMs !== undefined ? `seed ${cv.seed.toString(16).padStart(8, '0')}` : 'seed not drawn yet'} · {cv.whips.length} whips</span>
-        <span className="on-near"><NearMark size={12} /> Seeded by the block that starts it, after betting closes, so no bettor could know the result. The contract runs this same race to settle it. <a href={`${EXPLORER}/address/${ADDR.races}`} target="_blank" rel="noreferrer">contract</a></span>
+        <RobinhoodChain h={20} href={`${EXPLORER}/address/${ADDR.races}`} />
+        <span className="on-near">Seeded by the block that starts it, after betting closes, so no bettor could know the result. The contract runs this same race to settle it. <a href={`${EXPLORER}/address/${ADDR.races}`} target="_blank" rel="noreferrer">contract</a></span>
       </div>
       <button className="ghost leave" onClick={() => setWatch(false)}>Leave the stands</button>
     </aside>
@@ -162,7 +163,7 @@ function Standings({ order, backed, odds: oddsOf, sub, action }: { order: Runner
           <li key={ru.house} className={backed === ru.house ? 'mine' : ''}>
             <span className="pos">{i + 1}</span>
             <i style={{ background: `linear-gradient(${h.colors[0]} 60%, ${h.colors[1]} 60%)` }} />
-            <span className="name">{h.name}<small>{sub ? sub(ru.house) : `$${h.coin}`}</small></span>
+            <span className="name">{h.name}<small>{sub ? sub(ru.house) : h.sigil}</small></span>
             <span className="odds">{oddsOf(ru)}</span>
             {action ? action(ru.house) : <span className="gap mono">{gap}</span>}
           </li>

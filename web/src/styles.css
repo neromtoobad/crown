@@ -88,8 +88,6 @@ button.ghost:hover { border-color: var(--gold); }
 .near-pill b { font-weight: 800; letter-spacing: 0.06em; }
 .near-pill .near-mark { color: var(--near); }
 .near-pill:hover { border-color: var(--near); }
-.lux3d-pill { padding-left: 12px; border-color: rgba(214, 178, 110, 0.6); }
-.lux3d-pill:hover { border-color: #d6b26e; }
 .coin { display: inline-flex; align-items: center; gap: 4px; font: 600 13px var(--mono); color: var(--near); }
 .on-near { display: inline-flex; align-items: center; gap: 6px; }
 .on-near .near-mark { color: var(--near); }
@@ -747,3 +745,17 @@ html.touch .judge.shut { width: auto; }
 .board a:hover { text-decoration: underline; }
 .board small { font: 12px/1 var(--sans); color: var(--ink-2); }
 .board .fav { font: 600 13px/1 var(--mono); }
+
+/* The official Robinhood Chain logo: white on black only (Robinhood Chain brand guidelines), at least 20px tall, with
+   clear space about the width of its "R" all round, and nothing laid over it. */
+.rhc { display: inline-flex; align-items: center; background: #000; padding: calc(var(--h, 20px) * 0.5) calc(var(--h, 20px) * 0.7); border-radius: 6px; line-height: 0; flex: none; }
+.rhc img { display: block; height: var(--h, 20px); width: auto; }
+.near-pill { gap: 10px; padding: 0 12px 0 0; }
+.near-pill .net, .signin-on span, .mint-on span, .loader-on span { font: 600 11px/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.loader-on { margin-top: 26px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.signin-on, .mint-on { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.mint-on span { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.race-card .foot .rhc { margin: 4px 0; }
+
+a.proof-link { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+footer a { color: var(--gold); margin: 0 10px; }

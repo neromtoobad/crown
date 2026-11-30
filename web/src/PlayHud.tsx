@@ -2,11 +2,11 @@
 import { useEffect, useState } from 'react';
 import { BODIES, openPanel, pause, play, practise, setMode, takeSeat, usePlay, type Prompt } from './realm/play.ts';
 import { HOUSES } from './realm/layout.ts';
-import { DECREES, buy, decree, fmt, ledger, muster, priceAt, raven, sell } from './realm/ledger.ts';
+import { DECREES, PRACTICE_CLAIM, decree, fmt, ledger, muster, raven } from './realm/ledger.ts';
 import { live, setWatch, useRace, laneLen, laneR, M, MID, standings } from './realm/race.ts';
 import { RaceHud } from './RaceHud.tsx';
 import { startDrive } from './realm/drive.ts';
-import { NearMark } from './NearMark.tsx';
+import { NearMark, RobinhoodChain } from './NearMark.tsx';
 import { FullMap, RaceTicker, Radar, openMap, waypoint } from './Radar.tsx';
 import { PLACES, STABLES } from './realm/places.ts';
 import { NearPill } from './NearMark.tsx';
@@ -18,7 +18,7 @@ import { Fade, SealBar, SealGlyph } from './StoryHud.tsx';
 import { MISSIONS, WARDENS, nextHint, story } from './realm/missions.ts';
 import { ROOMS, doorOf, libDoor } from './realm/rooms.ts';
 import { ChainBar } from './chain/ChainBar.tsx';
-import { buyCoin, claimCrown, claimFaucet, crownOf, endSeason, houseFavour, join, myFavour, sellCoin, type Crown } from './chain/game.ts';
+import { claimCrown, claimFaucet, claimPracticeCrown, crownOf, endSeason, houseFavour, join, myFavour, standWith, type Crown } from './chain/game.ts';
 import { ADDR, CONTRACT, EXPLORER, onChain, openSignIn, short, units, useChain } from './chain/evm.ts';
 import { SignIn } from './chain/SignIn.tsx';
 import { useBoard } from './chain/board.ts';
@@ -146,7 +146,7 @@ function SeatPicker() {
           const locked = c.me?.house !== undefined && c.me.house !== x.id;
           return (
             <button type="button" key={x.id} disabled={locked} className={x.id === (c.me?.house ?? house) ? 'on' : ''} style={{ ['--c' as string]: x.colors[0], ['--c2' as string]: x.colors[1] }} onClick={() => setHouse(x.id)}>
-              <i /><span><b>{x.name}</b><small>{x.sigil}{c.account ? '' : ` · $${x.coin}`}</small></span>
+              <i /><span><b>{x.name}</b><small>{x.sigil}</small></span>
             </button>
           );
         })}</div>
@@ -219,6 +219,7 @@ function ChainMint() {
     <>
       <div className="eyebrow">The Aldous Mint · Robinhood Chain testnet</div>
       <h2>Test $CROWN, and your house for the season</h2>
+      <div className="mint-on"><RobinhoodChain h={22} href={`${EXPLORER}/address/${ADDR.token}`} /><span>$CROWN is live on Robinhood Chain testnet</span></div>
       <p className="lede">Every hall entry, the Gate’s toll, a Library stake, a bet and a whip is paid in $CROWN. Of every fee, 85% goes to the season pot, 10% to the treasury and 5% is burned. Join a house for the season and everything you pay in counts as its favour. When the season ends, the house with the most favour is crowned and its players share the pot.</p>
       <dl className="stats">
         <div><dt>You hold</dt><dd>{fmt(c.balance)} $CROWN</dd></div>
@@ -248,30 +249,32 @@ function ChainMint() {
   );
 }
 
-/** Off chain the Mint sells practice house coin on a curve, kept in this browser. */
+/** Off chain the Mint hands out practice $CROWN, kept in this browser, and you choose the house you stand with. */
 function PracticeMint() {
   usePlay();
   const [h, setH] = useState(play.seat!.house);
-  const [amt, setAmt] = useState('1');
+  const [msg, setMsg] = useState('');
   const x = HOUSES[h];
-  const n = Number(amt) || 0;
+  const next = ledger.claimedAt + 86_400_000;
+  const ready = Date.now() >= next;
   return (
     <>
       <div className="eyebrow">The Aldous Mint · practice purse</div>
-      <h2>Buy and sell house coin</h2>
-      <p className="lede">A house coin is worth its house’s gold reserve divided by its supply. Every round played in a hall burns coin, so the price only climbs while people play. A 5% fee on each trade: 3 points stay in the reserve, 2 go to the crown pool.</p>
-      <div className="chips">{HOUSES.map((y) => <button key={y.id} className={y.id === h ? 'on' : ''} onClick={() => setH(y.id)}>${y.coin}</button>)}</div>
+      <h2>One coin: the crown</h2>
+      <p className="lede">Every hall, bet and whip in Vael is paid in $CROWN. The houses are teams, not coins: stand with one for the season, and everything you pay in counts as favour for it.</p>
       <dl className="stats">
-        <div><dt>Price</dt><dd>{priceAt(ledger.supply[h]).toPrecision(3)} gold</dd></div>
-        <div><dt>Supply</dt><dd>{fmt(ledger.supply[h])}</dd></div>
-        <div><dt>You hold</dt><dd>{fmt(ledger.held[h])} ${x.coin}</dd></div>
+        <div><dt>You hold</dt><dd>{fmt(ledger.crown)} practice $CROWN</dd></div>
+        <div><dt>Your house</dt><dd>House {HOUSES[play.seat!.house].name}</dd></div>
       </dl>
       <div className="trade">
-        <input value={amt} inputMode="decimal" onChange={(e) => setAmt(e.target.value)} aria-label="gold to spend" />
-        <button className="go" disabled={n <= 0 || n > ledger.near} onClick={() => void buyCoin(h, n)}>Buy with {n || 0} gold</button>
-        <button className="ghost" disabled={ledger.held[h] <= 0} onClick={() => void sellCoin(h, ledger.held[h] / 2)}>Sell half</button>
+        <button className="go" disabled={!ready} onClick={() => void claimPracticeCrown().then((n) => setMsg(n ? `+${fmt(n)} practice $CROWN.` : ''))}>
+          {ready ? `Take ${PRACTICE_CLAIM.toLocaleString()} practice $CROWN` : `Next handout at ${new Date(next).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+        </button>
       </div>
-      <p className="honest">Your purse is kept in this browser.{OFFLINE ? '' : ' Sign in to play for real test $CROWN on Robinhood Chain.'}</p>
+      <div className="chips">{HOUSES.map((y) => <button key={y.id} className={y.id === h ? 'on' : ''} onClick={() => setH(y.id)}>{y.name}</button>)}</div>
+      <div className="trade"><button className="ghost" onClick={() => { standWith(h); setMsg(`You stand with House ${x.name}.`); }}>Stand with House {x.name}</button></div>
+      {msg && <p className="slip">{msg}</p>}
+      <p className="honest">Practice $CROWN lives in this browser and is worth nothing.{OFFLINE ? '' : ' Sign in to play for real test $CROWN on Robinhood Chain.'}</p>
     </>
   );
 }
@@ -284,14 +287,14 @@ function WarPanel({ house }: { house: number }) {
     <>
       <div className="eyebrow">{x.seat} · the war table</div>
       <h2>Decrees of House {x.name}</h2>
-      <p className="lede">Decrees burn ${x.coin}. Burned coin is gone for good, so every holder's share grows.</p>
+      <p className="lede">Decrees burn practice $CROWN. Burned crown is gone for good.</p>
       <div className="list">{DECREES.map((d) => (
-        <button key={d.id} className="item" disabled={ledger.held[house] < d.burn} onClick={() => setMsg(decree(house, d.id) ? `${d.name}: done.` : '')}>
-          <b>{d.name}</b><small>{d.note}</small><span>{d.burn.toLocaleString()} ${x.coin}</span>
+        <button key={d.id} className="item" disabled={ledger.crown < d.burn} onClick={() => setMsg(decree(house, d.id) ? `${d.name}: done.` : '')}>
+          <b>{d.name}</b><small>{d.note}</small><span>{d.burn.toLocaleString()} $CROWN</span>
         </button>
       ))}</div>
-      <dl className="stats"><div><dt>People</dt><dd>{ledger.people[house]}</dd></div><div><dt>You hold</dt><dd>{fmt(ledger.held[house])} ${x.coin}</dd></div></dl>
-      {msg ? <p className="slip">{msg}</p> : ledger.held[house] < 1200 && <p className="honest">You need ${x.coin} to decree. Buy some at the Aldous Mint in Emberfall.</p>}
+      <dl className="stats"><div><dt>People</dt><dd>{ledger.people[house]}</dd></div><div><dt>You hold</dt><dd>{fmt(ledger.crown)} practice $CROWN</dd></div></dl>
+      {msg ? <p className="slip">{msg}</p> : ledger.crown < 40 && <p className="honest">You need practice $CROWN to decree. Take some at the Aldous Mint in Emberfall.</p>}
     </>
   );
 }
@@ -303,7 +306,7 @@ function GateOf({ house }: { house: number }) {
       <div className="eyebrow">{x.seat} · {x.land}</div>
       <h2>The gate of House {x.name}</h2>
       <p className="lede">The guards will not let a lord of another house in. Talk to their lord on the green, send a raven, or muster a march at the Harrow Gate.</p>
-      <dl className="stats"><div><dt>People</dt><dd>{ledger.people[house]}</dd></div><div><dt>${x.coin}</dt><dd>{priceAt(ledger.supply[house]).toFixed(5)} gold</dd></div></dl>
+      <dl className="stats"><div><dt>People</dt><dd>{ledger.people[house]}</dd></div><div><dt>Favour</dt><dd>{fmt(houseFavour(house))}</dd></div></dl>
     </>
   );
 }
@@ -519,7 +522,7 @@ function Pause() {
           <dt>{TOUCH ? 'Map' : 'M'}</dt><dd>the map · click it to set a waypoint</dd>
           {!TOUCH && <><dt>N</dt><dd>music on or off</dd></>}
         </dl>
-        <footer><NearPill /><span>{onChain() ? `Playing on Robinhood Chain testnet · ${short(CONTRACT)}` : 'Your purse and seals are kept in this browser.'}</span></footer>
+        <footer><NearPill /><a href="/proof" target="_blank" rel="noreferrer">The proof page</a><span>{onChain() ? `Playing on Robinhood Chain testnet · ${short(CONTRACT)}` : 'Your purse and seals are kept in this browser.'}</span></footer>
       </nav>
     </div>
   );
@@ -542,7 +545,7 @@ function SealBook() {
       <div className="next"><b style={{ color: '#ffd23f' }}>Next · </b>{next.text.split('**').map((t, i) => (i % 2 ? <b key={i} style={{ color: '#ffd23f' }}>{t}</b> : <span key={i}>{t}</span>))}</div>
       <h3>Open to you any time, whatever the story · click for the route</h3>
       <div className="anytime">{([
-        ['$', 'The Aldous Mint', c.account ? 'test $CROWN, and your house for the season' : 'buy and sell house coin', [PLACES.find((x) => x.id === 'mint')!.x, PLACES.find((x) => x.id === 'mint')!.z]],
+        ['$', 'The Aldous Mint', c.account ? 'test $CROWN, and your house for the season' : 'practice $CROWN, and your house', [PLACES.find((x) => x.id === 'mint')!.x, PLACES.find((x) => x.id === 'mint')!.z]],
         ['H', 'The Marlowe Hippodrome', 'drive a chariot, or bet on the race', [STABLES[0], STABLES[1]]],
         ['L', 'Quillon’s Library', 'Liar’s Dice for a stake', [libDoor().out[0], libDoor().out[1]]],
         [HOUSES[mine].name[0], `Your hall at ${HOUSES[mine].seat}`, ROOMS.find((r) => r.house === mine)?.gameName ?? 'your house game', [doorOf(HOUSES[mine]).x, doorOf(HOUSES[mine]).z]],

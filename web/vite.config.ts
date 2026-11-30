@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 
 // In dev, /api/lord runs the same code Vercel runs in production (api/lord.ts), with the env from .env.local.
 function lordApi(): Plugin {
@@ -23,4 +24,13 @@ function lordApi(): Plugin {
 export default defineConfig({
   plugins: [react(), lordApi()],
   server: { port: 5196 },
+  // Two pages: the game (index.html) and the public proof page (proof.html).
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        proof: fileURLToPath(new URL('./proof.html', import.meta.url)),
+      },
+    },
+  },
 });

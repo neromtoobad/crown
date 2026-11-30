@@ -2,7 +2,7 @@
 
 Crown is a 3D medieval realm in the browser where eight houses fight for an empty throne. You play the games in their halls, race chariots at the Hippodrome, and every season one house is crowned. Next it moves to Robinhood Chain, with one token ($CROWN), multiplayer and a big art upgrade.
 
-This `crown` branch starts from the Lux3D rebuild of Crownfall. That build has no chain and no NEAR branding, and its buildings were regenerated with Aholo Lux3D. The Lux3D hackathon entry stays exactly as it was judged, on `main`, at https://crownfall-lux3d.vercel.app. The note for that entry is in [LUX3D.md](LUX3D.md).
+Live on Robinhood Chain testnet: https://crown.nerom.site. Every $CROWN number is rebuilt from the chain at https://crown.nerom.site/proof.
 
 ## Where things are
 

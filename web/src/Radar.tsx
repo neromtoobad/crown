@@ -214,7 +214,7 @@ export function FullMap() {
   return (
     <div className="fullmap">
       <canvas ref={ref} onClick={(e) => { waypoint.at = toWorld(e); gps.key = ''; emitPlay(); }}
-        onMouseMove={(e) => { const [x, z] = toWorld(e); const h = HOUSES.find((hh) => Math.hypot(hh.pos[0] - x, hh.pos[1] - z) < 40); setHover(h ? `House ${h.name} · ${h.seat} · $${h.coin}` : undefined); }} />
+        onMouseMove={(e) => { const [x, z] = toWorld(e); const h = HOUSES.find((hh) => Math.hypot(hh.pos[0] - x, hh.pos[1] - z) < 40); setHover(h ? `House ${h.name} · ${h.seat}` : undefined); }} />
       <div className="fullmap-side">
         <div className="eyebrow">The realm of Vael</div>
         <h2>Map</h2>

@@ -1,6 +1,5 @@
 // The story of a new lord in Vael. The old king is dead and the Ashen Throne stands empty for one season; by the old
-// law it goes to whoever earns the seals of the SEVEN WARDENS. The Wardens are the realm's judges, named for the
-// judges of the gold HACKATHON: names and roles only (drawn from their work), our own figures, no likeness.
+// law it goes to whoever earns the seals of the SEVEN WARDENS, the realm's own judges.
 // Walk into a Warden's yellow marker to hear their trial; the objective shows at the bottom, the radar shows the way.
 import './bridges.ts'; // sets the Lorimer Bridge's position before the Wardens are placed
 import { BRIDGES } from './bridges.ts';
@@ -85,13 +84,13 @@ const QA = Math.PI / 2 + 0.6;
 
 /** The Seven Wardens, and the two who help along the way. */
 export const GIVERS: Giver[] = [
-  { id: 'gershuni', name: 'Sten Harrow', title: 'Warden of the Gate', real: '', letter: 'G', body: 'soldier', tint: '#6f7f99', at: [47, 80], face: 0.52 + Math.PI },
-  { id: 'warwick', name: 'Corwin Aldous', title: 'Master of the Mint', real: '', letter: 'W', body: 'peasant-m', tint: '#c9a24a', at: [mx + Math.sin(MINT_RY) * 27 + Math.cos(MINT_RY) * 7, mz + Math.cos(MINT_RY) * 27 - Math.sin(MINT_RY) * 7], face: MINT_RY + Math.PI },
-  { id: 'lazzarin', name: 'Edric Lorimer', title: 'Keeper of the Bridge', real: '', letter: 'L', body: 'peasant-m', tint: '#5d7a6a', at: BRIDGE, face: Math.atan2(-BRIDGE[0], -BRIDGE[1]) },
-  { id: 'garg', name: 'Alaric Garrow', title: 'Keeper of the Lighthouse', real: '', letter: 'A', body: 'peasant-m', tint: '#3f6f8f', at: [lhx - 14, lhz - 10], face: Math.atan2(-14, -10) + Math.PI },
-  { id: 'qureshi', name: 'Hobb Quillon', title: 'Keeper of the Library', real: '', letter: 'Q', body: 'peasant-m', tint: '#6a4a7a', at: [libx + Math.cos(QA) * 18, libz + Math.sin(QA) * 18], face: Math.atan2(Math.cos(QA), Math.sin(QA)) },
-  { id: 'mumtaz', name: 'Merrik Marlowe', title: 'Master of the Hippodrome', real: '', letter: 'M', body: 'soldier', tint: '#c06a2a', at: [STABLES[0] - 8, STABLES[1] - 4], face: 2.6 },
-  { id: 'polosukhin', name: 'Idris Palomir', title: 'Founder of the Reach', real: '', letter: 'I', body: 'peasant-m', tint: '#2f9e75', at: [38, -12], face: Math.PI * 0.95 },
+  { id: 'harrow', name: 'Sten Harrow', title: 'Warden of the Gate', real: '', letter: 'S', body: 'soldier', tint: '#6f7f99', at: [47, 80], face: 0.52 + Math.PI },
+  { id: 'aldous', name: 'Corwin Aldous', title: 'Master of the Mint', real: '', letter: 'C', body: 'peasant-m', tint: '#c9a24a', at: [mx + Math.sin(MINT_RY) * 27 + Math.cos(MINT_RY) * 7, mz + Math.cos(MINT_RY) * 27 - Math.sin(MINT_RY) * 7], face: MINT_RY + Math.PI },
+  { id: 'lorimer', name: 'Edric Lorimer', title: 'Keeper of the Bridge', real: '', letter: 'E', body: 'peasant-m', tint: '#5d7a6a', at: BRIDGE, face: Math.atan2(-BRIDGE[0], -BRIDGE[1]) },
+  { id: 'garrow', name: 'Alaric Garrow', title: 'Keeper of the Lighthouse', real: '', letter: 'A', body: 'peasant-m', tint: '#3f6f8f', at: [lhx - 14, lhz - 10], face: Math.atan2(-14, -10) + Math.PI },
+  { id: 'quillon', name: 'Hobb Quillon', title: 'Keeper of the Library', real: '', letter: 'H', body: 'peasant-m', tint: '#6a4a7a', at: [libx + Math.cos(QA) * 18, libz + Math.sin(QA) * 18], face: Math.atan2(Math.cos(QA), Math.sin(QA)) },
+  { id: 'marlowe', name: 'Merrik Marlowe', title: 'Master of the Hippodrome', real: '', letter: 'M', body: 'soldier', tint: '#c06a2a', at: [STABLES[0] - 8, STABLES[1] - 4], face: 2.6 },
+  { id: 'palomir', name: 'Idris Palomir', title: 'Warden of the Reach', real: '', letter: 'I', body: 'peasant-m', tint: '#2f9e75', at: [38, -12], face: Math.PI * 0.95 },
   { id: 'ysolde', name: 'Ysolde of the Rookery', letter: 'Y', body: 'peasant-f', at: [72, -31], face: 0 },
   { id: 'brannoc', name: 'Captain Brannoc', letter: 'B', body: 'soldier', at: [60, 86], face: 0.52 + Math.PI },
 ];
@@ -111,7 +110,7 @@ const hallsWon = () => ledger.favour.slice(0, 8).filter((f) => f > 0).length;
 
 export const MISSIONS: Mission[] = [
   {
-    id: 'gate', title: 'The Reins', giver: G('gershuni'), seal: 'Gate',
+    id: 'gate', title: 'The Reins', giver: G('harrow'), seal: 'Gate',
     brief: () => 'Learn the reins: drive the markers down the Greywater road against the clock.',
     intro: () => [
       { who: 'Sten Harrow', text: 'Another hopeful at my gate. Good. The realm needs a few.' },
@@ -129,19 +128,19 @@ export const MISSIONS: Mission[] = [
     reward: { near: 3, renown: 1 },
   },
   {
-    id: 'mint', title: 'Coin of the Realm', giver: G('warwick'), needs: () => hasSeal('Gate'), seal: 'Mint',
-    brief: () => (onChain() ? `Join House ${mine().name} at the Mint for the season, then enter your own hall and play its game once.` : `Buy $${mine().coin} at the Mint, then enter your own hall and play its game once.`),
+    id: 'mint', title: 'Coin of the Realm', giver: G('aldous'), needs: () => hasSeal('Gate'), seal: 'Mint',
+    brief: () => (onChain() ? `Join House ${mine().name} at the Mint for the season, then enter your own hall and play its game once.` : `Stand with House ${mine().name} at the Mint, then enter your own hall and play its game once.`),
     intro: () => onChain() ? [
       { who: 'Corwin Aldous', text: 'A seat is a chair until there’s coin under it.' },
       { who: 'Corwin Aldous', text: 'There’s one coin in Vael now: the crown. The houses are teams, and you sign for one each season, here at my counter. Everything you pay into a hall counts as favour for it.' },
       { who: 'Corwin Aldous', text: 'Then go home and play your hall once. When the season ends, the house with the most favour takes the pot.' },
     ] : [
       { who: 'Corwin Aldous', text: 'A seat is a chair until there’s coin under it.' },
-      { who: 'Corwin Aldous', text: 'Every house strikes its own coin here, and every house is a merchant. Rush to buy and it’s dear; flood it with selling and it’s cheap. Buy some of your house’s coin.' },
-      { who: 'Corwin Aldous', text: 'Then go home. Every hall in Vael has a game, and every round played burns that house’s coin. Play yours once. That’s how a coin earns its price here.' },
+      { who: 'Corwin Aldous', text: 'There’s one coin in Vael: the crown. The houses are teams, and you stand with one each season, here at my counter. Everything you pay into a hall counts as favour for it.' },
+      { who: 'Corwin Aldous', text: 'Then go home and play your hall once. When the season ends, the house with the most favour takes the pot. (This is practice crown. Sign in and it’s the real test token.)' },
     ],
     steps: [
-      { text: () => (onChain() ? `Join **House ${mine().name}** for the season at the **Mint counter**` : `Buy some **$${mine().coin}** at the **Mint counter**`), target: () => { const p = PLACES.find((x) => x.id === 'mint')!; return [p.x, p.z]; },
+      { text: () => (onChain() ? `Join **House ${mine().name}** for the season at the **Mint counter**` : `Stand with **House ${mine().name}** at the **Mint counter**`), target: () => { const p = PLACES.find((x) => x.id === 'mint')!; return [p.x, p.z]; },
         check: (s) => (onChain() ? chain.me?.house !== undefined : since(flags.bought, s) && flags.bought!.h === seat().house) },
       { text: () => `Ride home and enter **your hall** at ${mine().seat}`, target: () => doorAt(seat().house), check: () => play.inside === seat().house },
       { text: () => `Play **${mine().name}’s game** in your hall (the house stands you the first round)`, target: () => doorAt(seat().house), check: (s) => { const g = flagsGame.last; return !!g && g.t >= s.stepT0 && g.house === seat().house; } },
@@ -153,7 +152,7 @@ export const MISSIONS: Mission[] = [
     reward: { near: 2, renown: 1 },
   },
   {
-    id: 'bridge', title: 'Don’t Trust, Verify', giver: G('lazzarin'), needs: () => hasSeal('Mint'), seal: 'Bridge',
+    id: 'bridge', title: 'Don’t Trust, Verify', giver: G('lorimer'), needs: () => hasSeal('Mint'), seal: 'Bridge',
     brief: () => 'Win the Vintner’s Cups in House Velmont’s cellar at Vinehold.',
     intro: () => [
       { who: 'Edric Lorimer', text: 'A bridge you can’t check is a long way down. I don’t take anyone’s word for what’s on the other side.' },
@@ -164,7 +163,7 @@ export const MISSIONS: Mission[] = [
     reward: { near: 4, renown: 1 },
   },
   {
-    id: 'lighthouse', title: 'Count Every Ship', giver: G('garg'), needs: () => hasSeal('Mint'), seal: 'Lighthouse',
+    id: 'lighthouse', title: 'Count Every Ship', giver: G('garrow'), needs: () => hasSeal('Mint'), seal: 'Lighthouse',
     brief: () => 'Bring six ships in with the lantern signals in House Ashveil’s hall at Greywater.',
     intro: () => [
       { who: 'Alaric Garrow', text: 'I count every ship that comes into Greywater. Every one, every season. The count tells you where the realm is going before the realm knows.' },
@@ -175,7 +174,7 @@ export const MISSIONS: Mission[] = [
     reward: { near: 4, renown: 1 },
   },
   {
-    id: 'library', title: 'Read the Table', giver: G('qureshi'), needs: () => hasSeal('Mint'), seal: 'Library',
+    id: 'library', title: 'Read the Table', giver: G('quillon'), needs: () => hasSeal('Mint'), seal: 'Library',
     brief: () => (onChain() ? 'Go into Quillon’s Library and win a bid against Hobb’s cup (10 $CROWN, settled by the contract).' : 'Go into Quillon’s Library and beat Hobb at Liar’s Dice (stake 1 gold).'),
     intro: () => [
       { who: 'Hobb Quillon', text: 'Sit down. Every lord in Vael bluffs. Very few do it well, and I’ve watched most of them try.' },
@@ -186,7 +185,7 @@ export const MISSIONS: Mission[] = [
     reward: { near: 4, renown: 1 },
   },
   {
-    id: 'hippodrome', title: 'Blood on the Sand', giver: G('mumtaz'), needs: () => hasSeal('Mint'), seal: 'Hippodrome',
+    id: 'hippodrome', title: 'Blood on the Sand', giver: G('marlowe'), needs: () => hasSeal('Mint'), seal: 'Hippodrome',
     brief: () => 'Drive for your house at the Hippodrome and finish in the top four.',
     intro: () => [
       { who: 'Merrik Marlowe', text: 'Eight houses, eight teams, one line. Fast is the only speed I respect.' },
@@ -202,7 +201,7 @@ export const MISSIONS: Mission[] = [
     reward: { near: 5, renown: 2 },
   },
   {
-    id: 'throne', title: 'The Ashen Throne', giver: G('polosukhin'), needs: () => ['Gate', 'Mint', 'Bridge', 'Lighthouse', 'Library', 'Hippodrome'].every(hasSeal), seal: 'Throne',
+    id: 'throne', title: 'The Ashen Throne', giver: G('palomir'), needs: () => ['Gate', 'Mint', 'Bridge', 'Lighthouse', 'Library', 'Hippodrome'].every(hasSeal), seal: 'Throne',
     brief: () => 'Hold six seals, win in three different halls, then win the Crown Race outright.',
     intro: () => [
       { who: 'Idris Palomir', text: 'I laid these roads so that anyone could walk them, and here you are with six seals. Pay attention now; it’s all you need.' },
@@ -375,8 +374,8 @@ function pass(m: Mission) {
   // On gold the seal is taken on chain (the contract checks what it can see). The mission's gold is a practice reward.
   const live = onChain();
   if (live && m.seal) void takeSeal(SEALS.indexOf(m.seal));
-  else pay(m.reward.near, `Mission passed: ${m.title}`);
-  story.card = { kind: 'passed', title: m.seal ? `Seal of the ${m.seal}` : 'Mission passed', sub: `${m.title}${live ? (m.seal ? ` · sealed${m.seal === 'Gate' ? ' (10 $CROWN toll)' : ''}` : '') : ` · +${m.reward.near} gold`} · renown +${m.reward.renown}${m.reward.title ? ` · ${m.reward.title}` : ''}`, t: performance.now() };
+  else pay(m.reward.near * 10, `Mission passed: ${m.title}`);
+  story.card = { kind: 'passed', title: m.seal ? `Seal of the ${m.seal}` : 'Mission passed', sub: `${m.title}${live ? (m.seal ? ` · sealed${m.seal === 'Gate' ? ' (10 $CROWN toll)' : ''}` : '') : ` · +${m.reward.near * 10} practice $CROWN`} · renown +${m.reward.renown}${m.reward.title ? ` · ${m.reward.title}` : ''}`, t: performance.now() };
   emitPlay();
 }
 export function fail(reason: string) {

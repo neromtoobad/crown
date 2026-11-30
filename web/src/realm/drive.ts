@@ -46,9 +46,8 @@ export function raceKey(k: string) {
   if (k === 'a' || k === 'arrowleft') { steer(-1); return true; }
   if (k === 'd' || k === 'arrowright') { steer(1); return true; }
   if (k === ' ' && crack()) {
-    // Each whip burns 10 of your house coin from the practice purse, if you hold any.
-    const burn = Math.min(10, ledger.held[h]);
-    if (burn > 0) { ledger.held[h] -= burn; ledger.supply[h] -= burn; }
+    // Each whip costs 10 practice $CROWN from the purse, if you hold that much.
+    if (ledger.crown >= 10) ledger.crown -= 10;
     emitPlay();
     return true;
   }

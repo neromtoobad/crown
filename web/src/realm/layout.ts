@@ -11,7 +11,6 @@ export interface House {
   sigil: string;
   seat: string;
   land: string;
-  coin: string;
   colors: [string, string];
   pos: [number, number];
   /** The rigged model for the house's lord or lady (public/models/<lord>.glb). */
@@ -19,14 +18,14 @@ export interface House {
 }
 
 export const HOUSES: House[] = [
-  { id: 0, name: 'Ashveil', sigil: 'Black heron', seat: 'Greywater', land: 'harbour city', coin: 'HERON', colors: ['#1d1f24', '#c9cdd4'], pos: [330, 395], lord: 'lady-heron' },
-  { id: 1, name: 'Corrin', sigil: 'Red boar', seat: 'Redfield Keep', land: 'wheatlands', coin: 'BOAR', colors: ['#8c1c1c', '#1a1414'], pos: [-430, 110], lord: 'lord-boar' },
-  { id: 2, name: 'Velmont', sigil: 'Golden ram', seat: 'Vinehold', land: 'vineyard hills', coin: 'RAM', colors: ['#c99a2e', '#4b2340'], pos: [-330, 370], lord: 'lord-ram' },
-  { id: 3, name: 'Thorne', sigil: 'Green asp', seat: 'Mirefort', land: 'marsh delta', coin: 'ASP', colors: ['#2f5a33', '#e6dcc4'], pos: [-60, 455], lord: 'lady-asp' },
-  { id: 4, name: 'Halloway', sigil: 'White owl', seat: 'Pinewatch', land: 'pine forest', coin: 'OWL', colors: ['#e9e7e1', '#46505c'], pos: [-440, -260], lord: 'lord-owl' },
-  { id: 5, name: 'Draven', sigil: 'Iron bull', seat: 'Stonedeep', land: 'quarry and mines', coin: 'BULL', colors: ['#5a5d63', '#c07a2a'], pos: [400, -290], lord: 'lord-bull' },
-  { id: 6, name: 'Marrow', sigil: 'Grey lynx', seat: 'High Marrow', land: 'snow mountains', coin: 'LYNX', colors: ['#8a9097', '#a9d3ee'], pos: [-120, -470], lord: 'queen-lynx' },
-  { id: 7, name: 'Sorrel', sigil: 'Crimson hawk', seat: 'Gullcrest', land: 'sea cliffs', coin: 'HAWK', colors: ['#b3261e', '#d9c39a'], pos: [560, 120], lord: 'lord-hawk' },
+  { id: 0, name: 'Ashveil', sigil: 'Black heron', seat: 'Greywater', land: 'harbour city', colors: ['#1d1f24', '#c9cdd4'], pos: [330, 395], lord: 'lady-heron' },
+  { id: 1, name: 'Corrin', sigil: 'Red boar', seat: 'Redfield Keep', land: 'wheatlands', colors: ['#8c1c1c', '#1a1414'], pos: [-430, 110], lord: 'lord-boar' },
+  { id: 2, name: 'Velmont', sigil: 'Golden ram', seat: 'Vinehold', land: 'vineyard hills', colors: ['#c99a2e', '#4b2340'], pos: [-330, 370], lord: 'lord-ram' },
+  { id: 3, name: 'Thorne', sigil: 'Green asp', seat: 'Mirefort', land: 'marsh delta', colors: ['#2f5a33', '#e6dcc4'], pos: [-60, 455], lord: 'lady-asp' },
+  { id: 4, name: 'Halloway', sigil: 'White owl', seat: 'Pinewatch', land: 'pine forest', colors: ['#e9e7e1', '#46505c'], pos: [-440, -260], lord: 'lord-owl' },
+  { id: 5, name: 'Draven', sigil: 'Iron bull', seat: 'Stonedeep', land: 'quarry and mines', colors: ['#5a5d63', '#c07a2a'], pos: [400, -290], lord: 'lord-bull' },
+  { id: 6, name: 'Marrow', sigil: 'Grey lynx', seat: 'High Marrow', land: 'snow mountains', colors: ['#8a9097', '#a9d3ee'], pos: [-120, -470], lord: 'queen-lynx' },
+  { id: 7, name: 'Sorrel', sigil: 'Crimson hawk', seat: 'Gullcrest', land: 'sea cliffs', colors: ['#b3261e', '#d9c39a'], pos: [560, 120], lord: 'lord-hawk' },
 ];
 
 /** The village green in front of a seat's gate, on the side facing the capital: kept clear of houses, where the lord walks. */
@@ -44,7 +43,7 @@ export const LANDMARKS: { name: string; note: string; pos: [number, number] }[] 
   { name: 'The Lorimer Bridge', note: 'over the Ember River', pos: [0, 0] }, // set in bridges.ts
   { name: 'Marlowe Hippodrome', note: 'the chariot arena', pos: HIPPODROME.pos },
   { name: "Garrow's Lighthouse", note: 'guides ships into Greywater', pos: [425, 455] },
-  { name: 'The Aldous Mint', note: 'where coins graduate', pos: [-5, 42] },
+  { name: 'The Aldous Mint', note: 'the crown, and your house', pos: [-5, 42] },
   { name: "Quillon's Library", note: 'the Book of Ages', pos: [70, 38] },
   { name: 'Harrow Gate', note: 'the south gate of the capital', pos: [54, 93] },
 ];

@@ -4,7 +4,7 @@
 // house you joined; a win counts for the seals. On the practice purse the entry is the house's own coin, burned (bought
 // on its curve first if you hold none), and a win pays from the house treasury.
 import { useSyncExternalStore, type FC } from 'react';
-import { ledger, note, pay, playBurn } from '../realm/ledger.ts';
+import { ledger, note, pay, playBurn, spend } from '../realm/ledger.ts';
 import { emitPlay, hush, hushed, isAction, play, takePressed } from '../realm/play.ts';
 import { LIBRARY, hallHouse, roomOf, type GameId, type Room } from '../realm/rooms.ts';
 import { JUDGED, LIB_STAKE, enterHall, entryOf, finishHall, hallSeed, held, library, type Library } from '../chain/game.ts';
@@ -117,11 +117,11 @@ export function beginRound() {
     return;
   }
   if (!session.free && r.house === LIBRARY) {
-    if (ledger.near < def.entry) { session.error = `You need ${def.entry} gold for the stake.`; emitPlay(); return; }
-    ledger.near -= def.entry; note(`Staked ${def.entry} gold at ${def.name} in Quillon's Library.`);
+    if (!spend(LIB_STAKE, `Staked at ${def.name} in Quillon's Library`)) { session.error = `You need ${LIB_STAKE} practice $CROWN for the stake. Take some at the Aldous Mint.`; emitPlay(); return; }
+    session.staked = LIB_STAKE;
   } else if (!session.free) {
-    const ok = playBurn(r.house, def.entry, def.name);
-    if (!ok) { session.error = `You need about ${(def.entry * 0.0011).toFixed(2)} gold for the entry.`; emitPlay(); return; }
+    const cost = entryOf(r.house);
+    if (!playBurn(r.house, cost, def.name)) { session.error = `You need ${cost} practice $CROWN for the entry. Take some at the Aldous Mint.`; emitPlay(); return; }
   } else {
     try { localStorage.setItem(freeKey, JSON.stringify([...freeUsed(), r.house])); } catch { /* private window */ }
   }
@@ -139,10 +139,10 @@ export function endRound(res: Result) {
   const r = session.room!, h = hallHouse(r.house);
   session.result = res; session.phase = 'result';
   sting(res.won);
-  // On the practice purse a hall win pays 1–4 gold from the house treasury, and a Library win hands the stake back (a
-  // free first game pays the stake's worth).
+  // On the practice purse a hall win pays back the entry and up to as much again, by how well you played; a Library win
+  // pays the stake at Hobb's odds (a free first game pays the stake's worth).
   const g = Math.min(1, Math.max(0, res.grade ?? 0.5));
-  session.payout = !res.won ? 0 : r.house === LIBRARY ? (session.staked === 0 ? gameDef(r.game)!.entry : session.staked) : Math.round((1 + 3 * g) * 10) / 10;
+  session.payout = !res.won ? 0 : r.house === LIBRARY ? (session.staked === 0 ? LIB_STAKE : Math.round(session.staked * 1.9)) : Math.round(entryOf(r.house) * (1 + g));
   if (session.live) {
     // On chain the round is closed by the contract. In most halls it can't see the game, so a reported win moves no
     // money and no favour (the entry already was the favour): it marks the hall won for the seals. In Cups and Signals

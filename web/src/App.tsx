@@ -68,8 +68,8 @@ function Game() {
         <div className="mark">Crown</div>
         <div className="sub">The realm of Vael · eight houses · one Ashen Throne</div>
         <NearPill />
-        <a className="near-pill lux3d-pill" href="/lux3d/index.html" target="_blank" rel="noreferrer"><span>World rebuilt with <b>Aholo Lux3D</b></span></a>
         <div className="top-actions">
+          <a className="ghost proof-link" href="/proof" target="_blank" rel="noreferrer" title="Every $CROWN number, rebuilt from the chain">Proof</a>
           {mode === 'map' && <button className="ghost" onClick={() => { setPicked(undefined); setFocus({ x: 0, z: 60, dist: 980 }); }}>The whole realm</button>}
           <button className="seat-btn" onClick={() => setMode('play')}>{account || OFFLINE ? 'Take your seat' : 'Sign in & take your seat'}</button>
         </div>
@@ -78,7 +78,7 @@ function Game() {
         <aside className="card" style={{ ['--c' as string]: h.colors[0], ['--c2' as string]: h.colors[1] }}>
           <div className="eyebrow">{h.seat} · {h.land}</div>
           <h1>House {h.name}</h1>
-          <p className="sigil">{h.sigil} · <span className="coin"><NearMark size={12} />${h.coin}</span></p>
+          <p className="sigil">{h.sigil}</p>
         </aside>
       )}
     </div>

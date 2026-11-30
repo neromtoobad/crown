@@ -188,7 +188,7 @@ export function Tips() {
 export function Status() {
   usePlay();
   useChain();
-  const purse = onChain() ? chain.balance : ledger.near;
+  const purse = onChain() ? chain.balance : ledger.crown;
   const h = HOUSES[play.seat!.house];
   const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 300); return () => clearInterval(i); }, []);
@@ -206,7 +206,7 @@ export function Status() {
       <div className="money"><NearMark size={16} />{purse.toFixed(2)}{paid && <em>+{lastPay.amount}</em>}</div>
       <div className="coinrow">{onChain()
         ? <>{chain.me?.house !== undefined ? `${fmt(myFavour(chain.me.house))} favour · House ${HOUSES[chain.me.house].name}` : 'No house yet'}<small className="live"> · $CROWN · testnet</small></>
-        : <>{fmt(held(h.id))} ${h.coin}</>}</div>
+        : <>House {h.name} · practice $CROWN</>}</div>
       <div className="crowns" title={`Renown ${story.saved.renown}`}>{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < crowns ? 'on' : ''}>♛</i>)}</div>
     </div>
   );

@@ -1,7 +1,7 @@
 // What the game asks of the purse: on chain (Robinhood Chain testnet, in $CROWN) when signed in, and on the practice
 // purse otherwise. Results come from the events of each call's receipt.
 import { HOUSES } from '../realm/layout.ts';
-import { buy as practiceBuy, flags, fmt, ledger, note, sell as practiceSell } from '../realm/ledger.ts';
+import { choosePractice, claimPractice, flags, fmt, ledger, note, practiceEntry } from '../realm/ledger.ts';
 import { ADDR, SEAL_NAMES, call, chain, ev, onChain, pub, rememberName, units, wei } from './evm.ts';
 import { realmAbi } from './abi.ts';
 import { coins, fanfare } from '../realm/sound.ts';
@@ -9,12 +9,10 @@ import { coins, fanfare } from '../realm/sound.ts';
 /** Coin on the counter when a trade goes through. */
 const ding = (got: number, n: number) => { if (got > 0) coins(n); return got; };
 
-/** What you can pay a house's hall with: on chain your $CROWN (every entry is paid in it), in practice the house coin. */
-export const held = (h: number) => (onChain() ? chain.balance : ledger.held[h]);
-/** A hall's entry: on chain in $CROWN (from the contract), in practice the game's own coin count. */
-export const entryOf = (h: number, practice: number) => (onChain() && chain.realm ? units(chain.realm.houses[h]?.entry) : practice);
-/** The currency a house's hall is paid in, for the HUD. */
-export const coinOf = (h: number) => (onChain() ? 'CROWN' : HOUSES[h].coin);
+/** Your $CROWN: on chain the real test token, in practice the purse in this browser. (One token; the house doesn't matter.) */
+export const held = (_h?: number) => (onChain() ? chain.balance : ledger.crown);
+/** A hall's entry in $CROWN: on chain from the contract, in practice the same default amounts. */
+export const entryOf = (h: number, _practice?: number) => (onChain() && chain.realm ? units(chain.realm.houses[h]?.entry) : practiceEntry(h));
 /** Favour: on chain a house's whole favour this season; in practice your rounds won there. */
 export const houseFavour = (h: number) => (onChain() ? units(chain.realm?.houses[h]?.favour) : ledger.favour[h] ?? 0);
 /** Your own favour: on chain this season's, all for the house you joined. */
@@ -22,10 +20,10 @@ export const myFavour = (h: number) => (onChain() ? (chain.me?.house === h ? uni
 /** The house you joined this season on chain (undefined: none yet, or practising). */
 export const joinedHouse = () => (onChain() ? chain.me?.house : undefined);
 
-// ---------- The practice Mint (house coins on a curve, kept in this browser) ----------
+// ---------- The practice Mint (practice $CROWN, kept in this browser) ----------
 
-export async function buyCoin(h: number, gold: number): Promise<number> { return ding(practiceBuy(h, gold), 6); }
-export async function sellCoin(h: number, q: number): Promise<number> { return ding(practiceSell(h, q), 3); }
+export async function claimPracticeCrown(): Promise<number> { return ding(claimPractice(), 6); }
+export function standWith(h: number) { choosePractice(h); fanfare(false); }
 
 // ---------- The Mint on chain: test $CROWN, and joining a house ----------
 

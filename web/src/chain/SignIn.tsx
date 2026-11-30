@@ -5,6 +5,7 @@ import type { Hex } from 'viem';
 import { NearMark } from '../NearMark.tsx';
 import { chain, closeSignIn, continueAs, knownLords, newKey, short, signInLord, useChain } from './evm.ts';
 import { nameSlug, setName } from './game.ts';
+import { RobinhoodChain } from '../NearMark.tsx';
 
 interface Cfg { google: string | null; open: boolean; chainId: number; pow: number }
 let cfgP: Promise<Cfg> | undefined;
@@ -98,7 +99,7 @@ export function SignIn({ suggest = '' }: { suggest?: string }) {
     <div className="scrim signin-scrim" onClick={closeSignIn}>
       <div className="panel signin" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Sign in to play">
         <button className="x" onClick={closeSignIn} aria-label="Close">×</button>
-        <div className="eyebrow">Robinhood Chain testnet</div>
+        <div className="signin-on"><RobinhoodChain h={22} /><span>testnet</span></div>
         <h2>Sign in to the realm</h2>
         <p className="lede">Sign in and Crown makes you a testnet key with a little gas and some test $CROWN. Hall rounds, seals and bets all sign right here, with no wallet and no popups.</p>
 

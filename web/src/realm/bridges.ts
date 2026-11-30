@@ -32,9 +32,9 @@ ROADS.forEach((r, road) => {
 });
 
 // The Lorimer Bridge is the longest crossing out of the capital.
-const lazzarin = BRIDGES.filter((b) => ROADS[b.road].from === 'capital').sort((p, q) => q.a.distanceTo(q.b) - p.a.distanceTo(p.b))[0];
-if (lazzarin) {
-  const m = lazzarin.a.clone().add(lazzarin.b).multiplyScalar(0.5);
+const lorimer = BRIDGES.filter((b) => ROADS[b.road].from === 'capital').sort((p, q) => q.a.distanceTo(q.b) - p.a.distanceTo(p.b))[0];
+if (lorimer) {
+  const m = lorimer.a.clone().add(lorimer.b).multiplyScalar(0.5);
   LANDMARKS[1].pos = [m.x, m.y];
 }
 
