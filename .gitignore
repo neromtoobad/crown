@@ -10,3 +10,6 @@ design/tex/
 design/env/
 design/chars/
 design/*.png
+
+# The team pack (clips, PDF, logo): shared through Google Drive, not git
+team-pack/
