@@ -78,7 +78,8 @@ export function Bark() {
   const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 200); return () => clearInterval(i); }, []);
   const age = performance.now() / 1000 - bark.at;
-  if (age > 4 || story.talk) return null;
+  // Nobody talks over a hall game: its own lines are in that part of the screen.
+  if (age > 4 || story.talk || play.game) return null;
   return <div className={`bark ${age > 3.3 ? 'out' : ''}`} key={bark.at}><b>{bark.who}</b>{bark.text}</div>;
 }
 
@@ -128,6 +129,7 @@ function zoneAt(x: number, z: number): [string, string] {
   return ['The open country', 'Vael'];
 }
 export function AreaName() {
+  const inGame = !!usePlay().game;
   const [zone, setZone] = useState<[string, string]>();
   const [show, setShow] = useState(false);
   const last = useRef('');
@@ -142,7 +144,8 @@ export function AreaName() {
     }, 400);
     return () => { clearInterval(i); clearTimeout(hide); };
   }, []);
-  if (!zone) return null;
+  // A hall game owns the screen while it is on: the place name would sit over its lines.
+  if (!zone || inGame) return null;
   return <div className={`area ${show ? 'on' : ''}`}><b>{zone[0]}</b><small>{zone[1]}</small></div>;
 }
 
@@ -203,7 +206,7 @@ export function Status() {
   if (Math.abs(me.speed) > 0.3 || play.driving) seen.current.still = now;
   const show = now - seen.current.at < 6000 || now - seen.current.still > 2500 || play.paused || !!play.panel || !!story.card;
   return (
-    <div className={`status ${show ? '' : 'quiet'}`} style={{ ['--c' as string]: h.colors[0] }}>
+    <div className={`status ${show ? '' : 'quiet'} ${play.game ? 'in-game' : ''}`} style={{ ['--c' as string]: h.colors[0] }}>
       <div className="money"><NearMark size={16} />{purse.toFixed(2)}{paid && <em>+{lastPay.amount}</em>}</div>
       <div className="coinrow">{onChain()
         ? <>House {h.name}<small className="live"> · $CROWN · testnet</small></>

@@ -58,6 +58,9 @@ const hotMats = FACE_ORDER.map((n) => new THREE.MeshStandardMaterial({ map: face
 const UP: Record<number, [number, number, number]> = { 1: [0, 0, 0], 6: [Math.PI, 0, 0], 2: [-Math.PI / 2, 0, 0], 5: [Math.PI / 2, 0, 0], 3: [0, 0, Math.PI / 2], 4: [0, 0, -Math.PI / 2] };
 /** Where the five dice sit under a cup. */
 const SPOTS: [number, number][] = [[0, 0], [0.19, 0.12], [-0.18, 0.15], [0.1, -0.2], [-0.15, -0.17]];
+/** Where the same five lie once the cup is off them: spread to a quincunx, a clear gap between every pair (huddled as
+ * they are under the cup, five dice of this size stand inside one another). */
+const OPEN: [number, number][] = [[0, 0], [0.31, 0.27], [-0.3, 0.29], [0.28, -0.31], [-0.31, -0.28]];
 
 function Table() {
   return (
@@ -397,7 +400,8 @@ function Play({ room, end }: { room: Room; end: (r: Result) => void }) {
       const vis = k < list.length && (mine ? showYours : reveal);
       g.visible = vis;
       if (!vis) continue;
-      const [ox, oz] = SPOTS[k], side = mine ? 1 : -1;
+      const side = mine ? 1 : -1, open = THREE.MathUtils.clamp(s.lift[mine ? 0 : 1] * 1.6, 0, 1);
+      const ox = SPOTS[k][0] + (OPEN[k][0] - SPOTS[k][0]) * open, oz = SPOTS[k][1] + (OPEN[k][1] - SPOTS[k][1]) * open;
       const hot = reveal && !!s.bid && list[k] === s.bid.f && counted;
       // A counted die hops once as it lights.
       const hop = hot && s.phase === 'reveal' ? Math.sin(Math.min(1, (s.t - 0.75) / 0.3) * Math.PI) * 0.07 : 0;

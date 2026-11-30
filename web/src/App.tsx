@@ -18,6 +18,7 @@ import { ledger } from './realm/ledger.ts';
 import { startChain } from './chain/ChainBar.tsx';
 import { useChain } from './chain/evm.ts';
 import { OFFLINE } from './realm/offline.ts';
+import { Oops } from './Oops.tsx';
 
 const DEMO_MARCH: MarchOrder = { id: 'demo', from: 1, to: 2, started: 0 };
 
@@ -26,7 +27,7 @@ export function App() {
   const q = new URLSearchParams(location.search), view = import.meta.env.DEV && q.get('view'), env = import.meta.env.DEV && q.get('env');
   if (env) return <div className="app"><Suspense fallback={null}><EnvViewer name={env} /></Suspense></div>;
   if (view) return <div className="app"><Viewer name={view} /></div>;
-  return <Game />;
+  return <Oops><Game /></Oops>;
 }
 
 function Game() {
@@ -61,7 +62,7 @@ function Game() {
         {ready && <Suspense fallback={null}><StoryWorld /></Suspense>}
       </Realm>
       {mode === 'map' && <RaceHud />}
-      <PlayHud />
+      <Oops soft><PlayHud /></Oops>
       <Loader />
       <Rotate />
       {mode !== 'play' && <header className="top">

@@ -1,5 +1,7 @@
 /* Lantern Signals HUD: ships home (pips, the sixth marked), wrecks, the colours you've answered, the answer timer. */
-.sig-hud { min-width: 420px; }
+.sig-hud { min-width: 420px; bottom: 3vh; }
+.game-hud.sig-top { bottom: auto; top: 16px; width: min(640px, calc(100vw - 400px)); }
+.sig-top .pips i.mark { border-color: #fff3d6; border-width: 2.5px; }
 .sig-tally { display: flex; align-items: center; justify-content: center; gap: 22px; margin-bottom: 12px; }
 .sig-tally .pips { margin: 0; }
 .sig-hud .pips i.mark { border-color: #fff3d6; border-width: 2.5px; }

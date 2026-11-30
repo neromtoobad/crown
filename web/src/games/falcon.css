@@ -2,9 +2,12 @@
 .fal-top { z-index: 40; position: absolute; left: 50%; top: 16px; transform: translateX(-50%); pointer-events: none; }
 .fal-clock { font: 700 44px/1 var(--display); color: #fff3d6; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 18px rgba(0, 0, 0, 0.5); letter-spacing: 0.04em; }
 .fal-clock.low { color: #ff8a5a; animation: pip 0.5s ease-in-out infinite alternate; }
-.fal-count { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-bottom: 8px; animation: fal-pop 0.35s ease-out; }
-.fal-count b { font: 700 52px/1 var(--display); color: #ffd23f; }
-.fal-count span { font: italic 500 20px/1 var(--serif); color: #fff6e4; }
+.game-hud.fal-top { bottom: auto; }
+.fal-top .pips { margin-bottom: 0; }
+.fal-hud { bottom: 4vh; }
+.fal-count { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin: 6px 0 8px; animation: fal-pop 0.35s ease-out; }
+.fal-count b { font: 700 30px/1 var(--display); color: #ffd23f; }
+.fal-count span { font: italic 500 17px/1 var(--serif); color: #fff6e4; }
 @keyframes fal-pop { from { transform: scale(1.35); } to { transform: scale(1); } }
 .fal-speed { width: 220px; height: 4px; margin: 10px auto 0; background: rgba(0, 0, 0, 0.45); border-radius: 2px; overflow: hidden; }
 .fal-speed span { display: block; height: 100%; background: linear-gradient(90deg, #d9c39a, #ff9a4a); transform-origin: left; }

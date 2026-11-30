@@ -659,7 +659,9 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 function Hud() {
   const s = ui.use();
   return (
-    <div className="game-hud sig-hud">
+    <>
+    {/* The count and the message ride at the top, over the sky: the lamps you answer on fill the bottom of the view. */}
+    <div className="game-hud sig-top">
       <div className="sig-tally">
         <div className="pips">{Array.from({ length: MAX_SHIPS }, (_, i) => <i key={i} className={`${i < s.saved ? 'on' : ''} ${i === WIN - 1 ? 'mark' : ''}`} />)}</div>
         <div className="sig-wrecks">{Array.from({ length: MAX_WRECKS }, (_, i) => <b key={i} className={i < s.wrecks ? 'lost' : ''} />)}</div>
@@ -669,8 +671,11 @@ function Hud() {
         <div className="sig-seq">{Array.from({ length: s.len }, (_, i) => <i key={i} style={i < s.got.length ? { background: LAMP_COLORS[s.got[i]], boxShadow: `0 0 12px ${LAMP_COLORS[s.got[i]]}` } : undefined} />)}</div>
       )}
       {s.phase === 'answer' && <div className="sig-timer"><span ref={(el) => { timerEl = el; }} /></div>}
+    </div>
+    <div className="game-hud sig-hud">
       <div className="hint sig-keys">{LAMP_COLORS.map((c, i) => <span key={i}><kbd>{i + 1}</kbd><em style={{ background: c }} /></span>)}<span className="or">or A S D F</span></div>
     </div>
+    </>
   );
 }
 

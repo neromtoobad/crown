@@ -772,3 +772,31 @@ footer a { color: var(--gold); margin: 0 10px; }
 .book .road li.open { border-color: rgba(255, 210, 63, 0.6); }
 .book .road li.open .state { color: #ffd23f; }
 .panel .road { margin-top: 10px; }
+
+/* ---- One layout for every hall game, so nothing sits on anything else: Esc top left, the game's own bar top centre,
+   your balance (and only the balance) top right, the game's lines and keys at the bottom. ---- */
+.status.in-game .coinrow, .status.in-game .crowns { display: none; }
+.status.in-game .money { font-size: 24px; }
+.asp-top, .frg-top, .st-board, .fal-top { max-width: calc(100vw - 400px); }
+.st-map { top: 58px; }
+/* A narrow window has no room for the balance beside the game's bar; the entry card already showed it. */
+@media (pointer: fine) and (max-width: 940px) { .status.in-game { display: none; } .asp-top, .frg-top, .st-board, .fal-top { max-width: calc(100vw - 300px); } }
+/* Liar's Dice: the bid panel sits in the top corner, off the table and the cups. */
+html:not(.touch) .game-hud.dice { top: 62px; transform: none; }
+
+/* ---- The safety net (Oops.tsx) ---- */
+.oops { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; background: rgba(10, 7, 5, 0.78); }
+.oops-card { width: min(440px, 100%); padding: 26px 28px 20px; border-radius: 12px; text-align: center; background: rgba(20, 15, 11, 0.97); border: 1px solid rgba(214, 178, 110, 0.45); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6); }
+.oops-card small { display: block; font: 600 12px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); }
+.oops-card h2 { margin: 8px 0 10px; font: 700 30px/1.1 var(--display); color: #fff3d6; }
+.oops-card p { margin: 0 auto; max-width: 340px; color: var(--ink); }
+.oops-card .go { display: flex; gap: 10px; justify-content: center; margin: 18px 0 12px; }
+.oops-card code { display: block; font: 11px/1.4 ui-monospace, Menlo, monospace; color: var(--ink-2); opacity: 0.6; word-break: break-word; }
+/* A HUD block is as wide as its longest line (it used to get half the window, which folded the key hints up), and a
+   hint breaks between its parts, never inside one. */
+.game-hud { width: max-content; max-width: calc(100vw - 48px); }
+.game-hud .line { max-width: min(720px, 100%); margin-left: auto; margin-right: auto; }
+.game-hud .hint { flex-wrap: wrap; white-space: nowrap; row-gap: 8px; }
+html.touch .game-hud { width: auto; }
+.oops-card .go button { padding: 9px 18px; border-radius: 4px; border: 1px solid var(--gold); background: linear-gradient(#e2bf78, #b48a43); color: #1a120a; font: 600 15px/1 var(--sans); cursor: pointer; }
+.oops-card .go button.ghost { background: transparent; color: var(--ink); border-color: rgba(244, 234, 214, 0.25); }

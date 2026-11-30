@@ -560,12 +560,13 @@ function Hud() {
   return (
     <>
       <div ref={(el) => { marker.el = el; }} className="fal-mark off" />
-      <div className="fal-top">
+      {/* The clock and the count ride at the top: the hawk herself flies in the lower middle of the view. */}
+      <div className="game-hud fal-top">
         <div className={`fal-clock${s.left < 15 ? ' low' : ''}`}>{m}:{String(sec).padStart(2, '0')}</div>
-      </div>
-      <div className="game-hud fal-hud">
         <div className="fal-count" key={s.flash}><b>{s.caught}</b><span>/ {WIN} gulls</span></div>
         <div className="pips">{Array.from({ length: Math.max(WIN, s.caught) }, (_, i) => <i key={i} className={i < s.caught ? 'on' : ''} />)}</div>
+      </div>
+      <div className="game-hud fal-hud">
         <div className="line">{s.line}</div>
         <div className="fal-speed"><span style={{ transform: `scaleX(${Math.min(1, (s.speed - 10) / 54)})` }} /></div>
         <div className="hint"><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> bank · hold <kbd>W</kbd>, <kbd>↑</kbd> or <kbd>Space</kbd> to stoop · <kbd>S</kbd> or <kbd>↓</kbd> climb</div>

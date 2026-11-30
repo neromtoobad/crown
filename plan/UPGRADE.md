@@ -1,0 +1,138 @@
+# Crown: the living realm
+
+30 Nov 2026. The goal: Crown should look sharp, play without glitches, and feel like an open world you can mess about in, the way GTA does, in our own medieval setting. Nobody stands frozen. This plan takes in everything from [POLISH.md](POLISH.md) and goes further.
+
+## What I found today
+
+I opened all nine hall games on the local build and looked at the first screen of each. I did not play every round to the end, so step 1 below starts with a full play-through.
+
+| Where | What's wrong |
+|---|---|
+| **Whole game** | The picture is drawn at 1.5× and stretched to fit a 2× (Retina) screen, so it looks soft. There is no real edge smoothing on desktop, only a light filter. |
+| **Whole game** | Ground and wall pictures are 1024 px with no surface detail maps, so floors look smeared up close. Halls are all one orange-brown. |
+| **Whole game** | One error in a text box blanks the whole screen to black. There is no safety net. |
+| **Hall games, all** | Most things on the table are plain shapes made in code: the snake is a green ring, the hand is a block, the cups are smooth bells, the coals are cubes, the rocks are rough lumps. This is the main reason the games don't look HD. |
+| Lantern Signals | The message prints on top of the lamps and the progress dots. The ship sits inside a rock. |
+| Vintner's Cups | The hall's name sits over the instruction line. |
+| Asp's Basket, Forge, Ice Stones | The top bar covers your $CROWN balance and house name. In Ice Stones the small map covers it too. |
+| Archery | The hall's name covers the key hints, and the hints overlap each other. |
+| Falconry | The round opens with the camera behind a pillar and a banner. The key hints wrap badly. |
+| Liar's Dice | The status box floats over the middle of the table. |
+| **People in halls** | Lords, guards and hall folk are the walk animation paused on one frame. They look frozen mid-step. |
+| **People outside** | 48 travellers, 8 lords and one army walk the roads. They only walk up and down a road and turn round. Nobody goes anywhere or does anything. |
+| **Horses and carts** | Only your chariot moves. Parked teams stand still. There is no traffic. |
+
+## About Blender
+
+Crown runs live in the browser, so there's nothing to "re-render" the way a video is rendered. What Blender does for us is make the things the game shows: better models, better surfaces, and lighting baked into the halls. That is how the game gets its HD look, and it costs no credits.
+
+## The plan, in order
+
+### 1. Fix the glitches (small)
+
+- Play every hall game from start to finish: win, lose, quit halfway, on gold and on practice, at desktop and phone size. Write down every bug.
+- One shared layout for all nine games, so nothing overlaps: balance top right, game bar top centre, message and keys at the bottom, hall name hidden while a game is on.
+- Fix each game's own bugs (camera start in Falconry, ship in the rock in Signals, and whatever the play-through finds).
+- Add the safety net: an error shows a "something broke, back to the realm" card, not a black screen.
+
+**Done on 30 Nov (local, not live yet):**
+
+- The safety net: an error now shows a "Something broke" card with Carry on and Reload.
+- One layout for all nine games. During a game the top right shows only your balance, the hall's name and passers-by's lines are hidden, and key hints no longer fold up.
+- Lantern Signals: the count and message moved to the top, off the lamps.
+- Falconry: the clock and gull count moved to the top, off the hawk.
+- Liar's Dice: the dice no longer sit inside each other, and the bid panel moved to the top corner.
+
+**Still open in step 1:** a full win and lose round of every game on gold (only Lantern Signals was played to six ships; the rest were sampled), a check on a real phone, and Falconry's opening sweep, which still passes close to a post for a moment.
+
+### 2. A sharper picture (small to medium)
+
+- Draw at full screen sharpness on machines that can take it, with proper edge smoothing. Add a Quality setting (Low, High, Ultra) and pick a sensible default per device.
+- Sharper shadows near you and softer ones far away.
+- 2K ground and wall surfaces with detail maps (bumps, roughness), made or sourced free (CC0).
+- A lighting pass on every hall so each has its own colour and mood: cold blue ice hall, green marsh, hot forge.
+
+### 3. Real art for the hall games (medium)
+
+- Model each game's pieces properly in Blender: a real asp, real hands, goblets, the forge and anvil, axes and target, lanterns and ships, curling stones, the hawk and gulls, dice and cups.
+- Add the feel: hit sparks, splashes, dust, screen shake on a strike, a crowd reaction when you win or lose, a short slow-motion on the winning throw.
+- The lord you're playing against is at the table and reacts.
+
+### 4. Everyone moves (medium)
+
+This is step 1 of POLISH.md, done for every character.
+
+- A move set for each of the 11 characters: idle, walk, run, talk, sit, cheer, work (hammer, sweep, carry), cower, fall and get up, drive.
+- Play the right move for what the person is doing, with smooth blends between them.
+- Hall folk walk about the hall, sit, eat, warm their hands, talk to each other. Guards pace their post. The lord gets up and comes to you.
+- You get a proper run, and a standing pose in the chariot.
+- Horses that move like horses: walk, trot, gallop, and an idle with head and tail.
+
+### 5. A living world, the GTA part (big)
+
+Built in our own medieval world. Each line stands alone, so we can ship them one at a time.
+
+- **People with lives.** Every person has a home, a job and a day: home to the market, to work, to the tavern, home again. More of them: about 150 on desktop, drawn simply when far away so the game stays fast.
+- **Traffic.** Carts, riders, a farmer with sheep, and house patrols on the roads. They keep to their side, queue, stop for people, and shout when you block them.
+- **Take any horse or cart.** Walk up, press a key, and it's yours. The owner shouts and runs for the guards.
+- **The Watch.** Our wanted level. Knock people down, steal a cart or start a fight and the Watch comes after you: one seal for a telling-off, five for riders on your tail. Lose them, hide, or pay the fine.
+- **People react.** They dive out of the way, fall when hit, get up angry, cheer you if your house is winning, and remember you for a while.
+- **Jobs on the street.** Small repeatable jobs from people with a marker over their head: deliver a cart before the bell, race a rider to the next town, carry a message, chase a thief. Paid in practice $CROWN first.
+- **Day and night, and weather.** Lamps and windows light up at dusk, people go home, the Watch thins out. Rain and fog now and then.
+- **More places to go in.** A tavern, a smithy and a shop in each town, not only the keeps.
+- **Driving that feels good.** The chariot leans, bounces, kicks up dust, and can crash and tip.
+- **Sound.** Town noise, hooves, shouts, and minstrels playing while you ride.
+
+### 6. A simple brawl (optional, later)
+
+Shove and punch, and people fight back or run. Only if we still want it after step 5.
+
+## Where the heavy work runs
+
+The game itself always runs on the player's own device, so a rented GPU can't make it faster or sharper for them. What it can do is take the heavy making-of work off the Mac.
+
+Higgsfield rents GPU boxes, paid in credits by the second, with no minimum. A box stops by itself after 10 minutes idle. One kind is **Blender Studio**: full Blender on the rented GPU, which I can script and you can open in a browser tab. Files saved in its `/workspace` folder stay for the next box.
+
+| GPU | Credits per hour | Starts in |
+|---|---|---|
+| L40S | 71 | about 45 s, busy right now |
+| RTX PRO 6000 | 98 | about 20 s |
+| H100 | 120 | about 15 s |
+| H200 | 134 | about 15 s |
+| B200 | 176 | unknown |
+| B300 | 197 | about 50 s |
+
+Prices checked 30 Nov 2026. The pick for us is one **RTX PRO 6000 Blender Studio box at 98 credits an hour**.
+
+What goes on the box:
+
+- Baking the hall lighting (step 2). This is the slow one on a Mac.
+- Baking surface detail and textures for the new models (steps 2 and 3).
+- Rendering any new trailer or promo footage in Blender.
+
+What stays on the Mac, because it is light: all the code, merging animation clips into the characters, and testing the game in the browser.
+
+## What stays as it is
+
+- The contracts on Robinhood Chain testnet are not touched. Entries, bets and the proof page work as they do now.
+- Anything in step 5 that pays or fines you runs on the practice purse first. Putting it on chain means a contract change, and that is its own decision.
+- The story mode stays easy.
+- Phones keep working: they get the Low quality setting and fewer people.
+
+## Cost
+
+- **Free:** all the code, CC0 textures and sounds, and any Blender work done on the Mac.
+- **Rented GPU:** 98 credits an hour while a box is on. We time the first hall bake, then you approve the rest. Every rental needs your yes on the hourly price first.
+- **Higgsfield credits:** the move sets in step 4 are the one real cost. We price one character first, then decide. Nothing over 25 credits without asking.
+
+## Order I'd do it in
+
+1. Fix the glitches. It's quick, and everything else sits on top of it.
+2. Sharper picture. Also quick, and the whole game looks better at once.
+3. Everyone moves (step 4). It's what you notice most.
+4. The living world (step 5), one line at a time: people with lives, then traffic, then take any cart, then the Watch, then jobs, then the rest.
+5. Real art for the hall games (step 3), one game at a time alongside step 5.
+
+## Done when
+
+You can walk out of a keep at dusk, watch people head home, take a cart that isn't yours, get chased by the Watch through traffic, lose them, and sit down to a hall game that looks as good as the world outside. Nothing overlaps, nothing freezes, nothing looks like a plain shape.

@@ -1,5 +1,7 @@
 # Crown: the polish pass
 
+> 30 Nov 2026: this is now part of the bigger plan in [UPGRADE.md](UPGRADE.md).
+
 30 Nov 2026. The story is simple now (see "Story mode" in [PLAN.md](PLAN.md)). This pass makes the game finer and more beautiful: characters that move properly, better motion everywhere, and the small details.
 
 ## What's there now (audit)
