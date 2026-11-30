@@ -14,7 +14,7 @@ export function Rotate() {
     <div className="rotate" role="dialog" aria-label="Turn your phone sideways">
       <div className="rotate-phone"><i /></div>
       <b>Turn your phone sideways</b>
-      <span>Crownfall plays in landscape: the joystick goes under your left thumb, the buttons under your right.</span>
+      <span>Crown plays in landscape: the joystick goes under your left thumb, the buttons under your right.</span>
       {canLock && <button onClick={goLandscape}>Go full screen</button>}
     </div>
   );

@@ -1,0 +1,369 @@
+<title>Crown Team Brief</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one long scroll like a herald's scroll — full-bleed film hero, then sections on a narrow reading column with wide media rows. Night-over-Emberfall palette, single dark look by choice. */
+:root{
+  --night:#121318;        /* page ground: the sky over Emberfall */
+  --stone:#1b1d24;        /* raised surfaces */
+  --line:#2e313b;
+  --parch:#ece4d3;        /* main text */
+  --dust:#a59f92;         /* secondary text */
+  --gold:#d6b26e;         /* the crown */
+  --ember:#c7643a;        /* fire, used sparingly */
+  --display:"Cinzel",Georgia,"Times New Roman",serif;
+  --body:"Alegreya Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--night);color:var(--parch);font-family:var(--body);font-size:18px;line-height:1.6;margin:0}
+a{color:var(--gold);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+img,video{max-width:100%;display:block}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.read{max-width:680px}
+section{padding-block:72px;border-top:1px solid var(--line)}
+h1,h2,h3{font-family:var(--display);font-weight:700;text-wrap:balance;margin:0;letter-spacing:.02em}
+h2{font-size:clamp(28px,4vw,40px);line-height:1.15;margin-bottom:20px}
+h3{font-size:19px;line-height:1.3}
+p{margin:0 0 14px}
+.kicker{font-family:var(--mono);font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.muted{color:var(--dust)}
+.small{font-size:15.5px}
+
+/* hero */
+.hero{position:relative;min-height:min(86vh,760px);display:flex;align-items:flex-end;overflow:hidden;background:#0b0c10}
+.hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.62}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,19,24,.15) 0%,rgba(18,19,24,.35) 50%,var(--night) 100%)}
+.hero .wrap{position:relative;z-index:1;padding-block:64px;width:100%}
+.mark{display:flex;align-items:center;gap:16px;margin-bottom:22px}
+.mark svg{width:58px;height:58px;flex:none}
+.word{font-family:var(--display);font-weight:700;font-size:clamp(40px,8vw,84px);letter-spacing:.14em;line-height:1}
+.hero .lede{font-size:clamp(19px,2.4vw,24px);max-width:640px;margin-bottom:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-family:var(--mono);font-size:12.5px;padding:6px 10px;border:1px solid var(--line);background:rgba(18,19,24,.7);border-radius:3px;color:var(--parch)}
+.chip b{color:var(--gold);font-weight:500}
+
+/* toc */
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;font-family:var(--mono);font-size:13px;padding-block:18px}
+.toc a{color:var(--dust);text-decoration:none}
+.toc a:hover{color:var(--gold)}
+
+/* story */
+.story{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}
+.story figure{margin:0}
+.story figcaption,.cap{font-size:14.5px;color:var(--dust);margin-top:8px}
+.seals{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:0;border-top:1px solid var(--line)}
+.seals li{display:grid;grid-template-columns:34px 170px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.seals .n{font-family:var(--mono);color:var(--gold);font-size:14px}
+.seals .who{font-family:var(--display);font-size:15px}
+.seals .what{color:var(--dust);font-size:16px}
+.note{border-left:2px solid var(--ember);padding:4px 0 4px 14px;color:var(--dust);font-size:15.5px;margin-top:18px}
+
+/* houses */
+.houses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:28px}
+.house{background:var(--stone);border:1px solid var(--line);border-radius:4px;overflow:hidden;display:flex;flex-direction:column}
+.house img{aspect-ratio:16/10;object-fit:cover;width:100%}
+.house .b{padding:12px 14px 14px}
+.house .sig{font-family:var(--mono);font-size:12px;color:var(--gold);letter-spacing:.08em;text-transform:uppercase}
+.house h3{margin:4px 0 2px}
+.house p{font-size:15px;color:var(--dust);margin:0}
+.extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:18px}
+
+/* clips */
+.clips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:28px}
+.clip video{width:100%;aspect-ratio:16/8.6;object-fit:cover;background:#000;border-radius:4px}
+.clip h3{margin-top:12px}
+.clip p{font-size:15.5px;color:var(--dust);margin:4px 0 0}
+.clip.wide{grid-column:1/-1}
+
+/* gallery */
+.gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:24px}
+.gallery figure{margin:0}
+.gallery img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:3px}
+.gallery figcaption{font-size:13px;color:var(--dust);margin-top:4px}
+
+/* token */
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px;margin-top:8px}
+.cols > div{min-width:0}
+ul.plain{padding-left:18px;margin:0}
+ul.plain li{margin-bottom:8px}
+.split{margin-top:22px}
+.bar{display:flex;height:40px;border-radius:3px;overflow:hidden;font-family:var(--mono);font-size:13px}
+.bar div{display:flex;align-items:center;padding:0 10px;white-space:nowrap;overflow:hidden}
+.bar .p{background:var(--gold);color:#1a160d;flex:85}
+.bar .t{background:#6d5a35;color:var(--parch);flex:10}
+.bar .x{background:var(--ember);color:#1a0d07;flex:5}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px;font-size:15px}
+.legend b{font-family:var(--mono);font-weight:500;color:var(--gold)}
+table{border-collapse:collapse;width:100%;font-size:16px}
+td,th{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dust);font-weight:400}
+.tw{overflow-x:auto}
+
+/* roadmap */
+.phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:24px}
+.phase{border-top:2px solid var(--line);padding-top:12px}
+.phase.now{border-top-color:var(--gold)}
+.phase .k{font-family:var(--mono);font-size:12.5px;color:var(--gold)}
+.phase p{font-size:15.5px;color:var(--dust);margin:6px 0 0}
+
+/* today */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:24px 0}
+.stat .v{font-family:var(--display);font-size:34px;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1.1}
+.stat .l{font-size:15px;color:var(--dust)}
+
+/* brand */
+.brand{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:24px}
+.tile{border:1px solid var(--line);border-radius:4px;padding:28px;display:flex;align-items:center;gap:14px;min-height:150px}
+.tile.dark{background:#0d0e12}
+.tile.light{background:#ece4d3;color:#1b1710}
+.tile svg{width:48px;height:48px;flex:none}
+.tile .w{font-family:var(--display);font-weight:700;font-size:30px;letter-spacing:.14em}
+.sw{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.sw div{font-family:var(--mono);font-size:12.5px;display:flex;align-items:center;gap:8px}
+.sw span{width:26px;height:26px;border-radius:3px;border:1px solid var(--line);display:inline-block}
+
+footer{padding-block:40px;border-top:1px solid var(--line);color:var(--dust);font-size:15px}
+
+@media (max-width:880px){
+  .houses{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .phases{grid-template-columns:minmax(0,1fr)}
+  .story,.cols,.clips,.brand,.extra{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:520px){
+  section{padding-block:52px}
+  .seals li{grid-template-columns:28px minmax(0,1fr)}
+  .seals .what{grid-column:2}
+  .legend{grid-template-columns:minmax(0,1fr)}
+  .tile .w{font-size:22px}
+}
+@media (prefers-reduced-motion:reduce){.hero video{display:none}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="crown" viewBox="0 0 64 64">
+    <path d="M8 46 L12 18 L24 30 L32 12 L40 30 L52 18 L56 46 Z" fill="#d6b26e" stroke="#2a2010" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M10 46 H54 V53 H10 Z" fill="#b58f4c" stroke="#2a2010" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M28 30 L32 40 L36 30" fill="none" stroke="#c7643a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="12" cy="18" r="3.2" fill="#ece4d3" stroke="#2a2010" stroke-width="2"/>
+    <circle cx="32" cy="12" r="3.2" fill="#ece4d3" stroke="#2a2010" stroke-width="2"/>
+    <circle cx="52" cy="18" r="3.2" fill="#ece4d3" stroke="#2a2010" stroke-width="2"/>
+  </symbol>
+</svg>
+
+<header class="hero">
+  <video src="media/realm.mp4" poster="media/realm-poster.jpg" autoplay muted loop playsinline></video>
+  <div class="wrap">
+    <div class="mark"><svg role="img" aria-label="Crown mark"><use href="#crown"/></svg><div class="word">CROWN</div></div>
+    <p class="lede">A 3D medieval realm where eight houses fight for an empty throne. You play the games in their halls, race chariots, and every season one house is crowned.</p>
+    <div class="chips">
+      <span class="chip"><b>Playable today</b> · NEAR testnet</span>
+      <span class="chip"><b>Next</b> · Robinhood Chain, one token, multiplayer</span>
+      <span class="chip"><b>Token</b> · $CROWN</span>
+    </div>
+  </div>
+</header>
+
+<nav class="wrap toc" aria-label="Sections">
+  <a href="#pitch">The pitch</a><a href="#story">Story</a><a href="#houses">Houses</a><a href="#gameplay">Gameplay</a><a href="#stills">Stills</a><a href="#token">Token</a><a href="#roadmap">Roadmap</a><a href="#today">Today</a><a href="#brand">Logo</a><a href="#open">Open questions</a>
+</nav>
+
+<section id="pitch"><div class="wrap read">
+  <div class="kicker">The pitch</div>
+  <h2>Ten games in one world, with a crown at stake every season</h2>
+  <p>You sign in with Google and walk into Vael as a lord of one of eight great houses. Each house has a hall with its own game: archery, axe throwing, falconry, a shell game with poison asps and more. In the capital there's Liar's Dice in the Library and chariot racing at the Hippodrome.</p>
+  <p>Everything you win earns favour for your house. When the season ends, the house with the most favour takes the Ashen Throne and its players split the season's pot. Then the throne is empty again and it starts over.</p>
+  <p>You're never alone in the realm. Four AI rival lords, each with their own wallet, bet on races, trade and play against you all day.</p>
+</div></section>
+
+<section id="story"><div class="wrap">
+  <div class="story">
+    <div>
+      <div class="kicker">The story</div>
+      <h2>The king of Vael is dead</h2>
+      <p>The old king left no heir. By the old law of Vael, the throne goes to whoever earns the seals of the Seven Wardens before the season ends.</p>
+      <p>You arrive in Emberfall, the capital, as nobody: a name, a seat in a house, a borrowed chariot. The Warden of the Gate is waiting at the city wall. Each Warden sets you a trial, and each trial teaches you a part of the realm.</p>
+      <p>The last Warden guards the throne room. Hold six seals, win in three different halls, then win the Crown Race outright, and the Ashen Throne belongs to your house for the season.</p>
+    </div>
+    <figure>
+      <video data-lazy src="media/throne.mp4" poster="media/throne-poster.jpg" muted loop playsinline preload="none" style="width:100%;border-radius:4px"></video>
+      <figcaption>The hall of the Ashen Throne in Emberfall.</figcaption>
+    </figure>
+  </div>
+  <ol class="seals">
+    <li><span class="n">I</span><span class="who">Warden of the Gate</span><span class="what">The Reins: take a chariot out and learn to drive it.</span></li>
+    <li><span class="n">II</span><span class="who">Master of the Mint</span><span class="what">Coin of the Realm: buy into your house at the Mint, then play your own hall once.</span></li>
+    <li><span class="n">III</span><span class="who">Warden of the Bridge</span><span class="what">Don't Trust, Verify: win the Vintner's Cups, where every shuffle is replayed and checked.</span></li>
+    <li><span class="n">IV</span><span class="who">Keeper of the Lighthouse</span><span class="what">Count Every Ship: bring six ships into Greywater with the lantern signals.</span></li>
+    <li><span class="n">V</span><span class="who">Keeper of the Library</span><span class="what">Read the Table: beat the Keeper at Liar's Dice.</span></li>
+    <li><span class="n">VI</span><span class="who">Master of the Hippodrome</span><span class="what">Blood on the Sand: finish top four in a chariot race.</span></li>
+    <li><span class="n">VII</span><span class="who">Founder of the Reach</span><span class="what">The Ashen Throne: win three halls, then the Crown Race.</span></li>
+  </ol>
+  <p class="note">The Wardens in today's build are named after the NEAR hackathon judges as a cameo. They get our own characters and names in the new version.</p>
+</div></section>
+
+<section id="houses"><div class="wrap">
+  <div class="kicker">The eight houses</div>
+  <h2>Pick a house. Play its hall. Win it the crown.</h2>
+  <p class="read">Each house has a seat, a sigil and a hall game. In the NEAR build every house was its own memecoin. In the new version they become teams, and one token runs through the whole game.</p>
+  <div class="houses">
+    <article class="house"><img src="media/03-lantern-signals.jpg" alt="Lantern Signals hall" loading="lazy"><div class="b"><div class="sig">Heron</div><h3>Ashveil</h3><p>Lantern Signals: answer a ship's lantern from the tower and guide six ships past the reef.</p></div></article>
+    <article class="house"><img src="media/04-axe-throw.jpg" alt="Axe throwing hall" loading="lazy"><div class="b"><div class="sig">Boar</div><h3>Corrin</h3><p>Axe Throw: five axes at a painted boar that starts sliding on its rail.</p></div></article>
+    <article class="house"><img src="media/05-vintners-cups.jpg" alt="Vintner's Cups hall" loading="lazy"><div class="b"><div class="sig">Ram</div><h3>Velmont</h3><p>The Vintner's Cups: follow the coin under three shuffling cups.</p></div></article>
+    <article class="house"><img src="media/06-asps-basket.jpg" alt="Asp's Basket hall" loading="lazy"><div class="b"><div class="sig">Asp</div><h3>Thorne</h3><p>The Asp's Basket: draw gold out of the basket and pull back before the asp strikes.</p></div></article>
+    <article class="house"><img src="media/01-pinewatch-archery.jpg" alt="Archery range" loading="lazy"><div class="b"><div class="sig">Owl</div><h3>Halloway</h3><p>Archery at Pinewatch: five arrows, three butts, and wind to aim into.</p></div></article>
+    <article class="house"><img src="media/07-the-forge.jpg" alt="The Forge hall" loading="lazy"><div class="b"><div class="sig">Bull</div><h3>Draven</h3><p>The Forge: work the bellows, then strike in rhythm to draw out a blade.</p></div></article>
+    <article class="house"><img src="media/08-ice-stones.jpg" alt="Ice Stones hall" loading="lazy"><div class="b"><div class="sig">Lynx</div><h3>Marrow</h3><p>Ice Stones: curling against the house champion. Aim, curl, sweep.</p></div></article>
+    <article class="house"><img src="media/09-falconry.jpg" alt="Falconry hall" loading="lazy"><div class="b"><div class="sig">Hawk</div><h3>Sorrel</h3><p>Falconry: dive the hawk at gulls over the sea cliffs, eight before sunset.</p></div></article>
+  </div>
+  <div class="extra">
+    <article class="house"><img src="media/02-liars-dice-library.jpg" alt="Liar's Dice in the Library" loading="lazy"><div class="b"><div class="sig">Open to all</div><h3>The Library</h3><p>Liar's Dice: five dice each under the cup. Call the bluff.</p></div></article>
+    <article class="house"><img src="media/10-chariot-race.jpg" alt="Chariot race" loading="lazy"><div class="b"><div class="sig">Open to all</div><h3>The Hippodrome</h3><p>Chariot racing: eight lanes, one per house. Ride or back a team, and crack the whip.</p></div></article>
+  </div>
+</div></section>
+
+<section id="gameplay"><div class="wrap">
+  <div class="kicker">Gameplay</div>
+  <h2>Clips from the current build</h2>
+  <p class="read muted small">Recorded in the live NEAR build, so you'll see NEAR banners and testnet labels. Those change when we move to Robinhood Chain. Clips play muted when they scroll into view.</p>
+  <div class="clips">
+    <div class="clip"><video data-lazy src="media/ride.mp4" poster="media/ride-poster.jpg" muted loop playsinline preload="none"></video><h3>Riding through Emberfall</h3><p>Third person on foot or by chariot. The radar points to whoever has work for you.</p></div>
+    <div class="clip"><video data-lazy src="media/halls.mp4" poster="media/halls-poster.jpg" muted loop playsinline preload="none"></video><h3>Inside the halls</h3><p>Each house hall has its own short game. The Vintner's Cups and the Asp's Basket are shown here.</p></div>
+    <div class="clip"><video data-lazy src="media/race-start.mp4" poster="media/race-start-poster.jpg" muted loop playsinline preload="none"></video><h3>At the gate</h3><p>Eight chariots, one per house, line up at the Hippodrome.</p></div>
+    <div class="clip"><video data-lazy src="media/lord.mp4" poster="media/lord-poster.jpg" muted loop playsinline preload="none"></video><h3>The lords</h3><p>Every house has a lord. Four of them are AI rivals playing against you.</p></div>
+    <div class="clip wide"><video data-lazy src="media/race.mp4" poster="media/race-poster.jpg" muted loop playsinline preload="none"></video><h3>A full race</h3><p>Back a house, watch the race, and the payout follows the finish.</p></div>
+  </div>
+</div></section>
+
+<section id="stills"><div class="wrap">
+  <div class="kicker">Stills</div>
+  <h2>The realm in pictures</h2>
+  <div class="gallery">
+    <figure><img src="media/13-the-realm.jpg" alt="" loading="lazy"><figcaption>Vael from above</figcaption></figure>
+    <figure><img src="media/14-map.jpg" alt="" loading="lazy"><figcaption>The map of Vael</figcaption></figure>
+    <figure><img src="media/15-ashen-throne.jpg" alt="" loading="lazy"><figcaption>The Ashen Throne</figcaption></figure>
+    <figure><img src="media/12-seven-wardens-seal-book.jpg" alt="" loading="lazy"><figcaption>The Seal Book</figcaption></figure>
+    <figure><img src="media/11-the-mint-memecoins.jpg" alt="" loading="lazy"><figcaption>The Mint</figcaption></figure>
+    <figure><img src="media/18-race-overhead.jpg" alt="" loading="lazy"><figcaption>A race from above</figcaption></figure>
+    <figure><img src="media/10-chariot-race.jpg" alt="" loading="lazy"><figcaption>The Hippodrome</figcaption></figure>
+    <figure><img src="media/02-liars-dice-library.jpg" alt="" loading="lazy"><figcaption>Liar's Dice</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="token"><div class="wrap">
+  <div class="kicker">Token · draft for discussion</div>
+  <h2>One token, earned from other players</h2>
+  <p class="read">Most crypto games died because they printed tokens to pay players and the price ran out. Ours works the other way: every prize comes from what other players paid in, the supply is fixed, and some of every fee is destroyed.</p>
+  <div class="cols">
+    <div>
+      <h3 style="margin-bottom:10px">What the token does in the game</h3>
+      <ul class="plain">
+        <li><b>Entry</b> to hall games, duels and races. Entry fees make the prize pool.</li>
+        <li><b>Prizes</b> for winning halls, races, duels and seasons.</li>
+        <li><b>House bonds:</b> lock tokens behind your house for the season. If your house is crowned, bond holders share the pot. Bonds also give a vote on house decisions.</li>
+        <li><b>Items:</b> horses, chariots, gear and cosmetics. Each has a fixed supply.</li>
+        <li><b>Season pass</b> for the premium track and cosmetics.</li>
+      </ul>
+    </div>
+    <div>
+      <h3 style="margin-bottom:10px">Rules we don't break</h3>
+      <ul class="plain">
+        <li>Nothing is printed as a reward.</li>
+        <li>The supply is minted once and never again.</li>
+        <li>Some of every fee is burned, and game revenue buys back and burns tokens every week.</li>
+        <li>One character per person, so bots can't farm prizes.</li>
+        <li>A public page shows what players spent, what was paid out and what was burned.</li>
+        <li>We never promise returns anywhere.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="split">
+    <h3 style="margin-bottom:10px">Where an entry fee goes (proposed)</h3>
+    <div class="bar" role="img" aria-label="85 percent prize pool, 10 percent treasury, 5 percent burned"><div class="p">85% prize pool</div><div class="t">10%</div><div class="x">5%</div></div>
+    <div class="legend"><div><b>85%</b> goes back to the players who win</div><div><b>10%</b> to the treasury: weekly buyback and burn, servers, the AI lords</div><div><b>5%</b> burned on the spot</div></div>
+  </div>
+  <div class="tw" style="margin-top:28px">
+    <table>
+      <tr><th>Supply</th><td>1,000,000,000, minted once (proposed)</td></tr>
+      <tr><th>Chain</th><td>Robinhood Chain (an Arbitrum L2, EVM)</td></tr>
+      <tr><th>Launch</th><td>Fair launch on a Robinhood Chain launchpad such as Pons, with liquidity locked. To be decided.</td></tr>
+      <tr><th>When</th><td>After multiplayer works and players keep coming back. Never on a half-built game.</td></tr>
+      <tr><th>Ticker</th><td>$CROWN. Other tokens already use this ticker (Crown Token, and a Solana gaming token by Third Time Games), so our launch leads with the contract address and our own handle.</td></tr>
+    </table>
+  </div>
+</div></section>
+
+<section id="roadmap"><div class="wrap">
+  <div class="kicker">Roadmap</div>
+  <h2>Six steps, each one playable</h2>
+  <div class="phases">
+    <div class="phase now"><div class="k">Phase 0 · now</div><h3>Decide</h3><p>The engine and which hall games come along. Get the Crown X handle and domain.</p></div>
+    <div class="phase"><div class="k">Phase 1</div><h3>Move to Robinhood Chain testnet</h3><p>One test token, halls and races paid in it, Google sign-in, leaderboards and a proof page.</p></div>
+    <div class="phase"><div class="k">Phase 2</div><h3>The quality pass</h3><p>Blender rework of characters, horses, halls and the capital, plus new lighting, sound and a character creator.</p></div>
+    <div class="phase"><div class="k">Phase 3</div><h3>Multiplayer</h3><p>Other players in the realm, head-to-head halls, live races and house teams with chat. 50 real players run a full test season.</p></div>
+    <div class="phase"><div class="k">Phase 4</div><h3>Mainnet and the token</h3><p>Audit, legal check, launch, the first paid season and the public burn scoreboard.</p></div>
+    <div class="phase"><div class="k">Phase 5</div><h3>Life in the realm</h3><p>A home, a trade, a market stall and hired help, all built around the house rivalry.</p></div>
+  </div>
+</div></section>
+
+<section id="today"><div class="wrap">
+  <div class="kicker">What exists today</div>
+  <h2>It's already live and running itself</h2>
+  <p class="read">Built for the NEAR hackathon under the name Crownfall, and live since 8 Nov 2026. Read from the game's public proof page on 28 Nov.</p>
+  <div class="stats">
+    <div class="stat"><div class="v">14,430</div><div class="l">transactions</div></div>
+    <div class="stat"><div class="v">1,400</div><div class="l">races run by the contract</div></div>
+    <div class="stat"><div class="v">3,428</div><div class="l">hall rounds played</div></div>
+    <div class="stat"><div class="v">4</div><div class="l">seasons crowned</div></div>
+  </div>
+  <p class="small">Play it: <a href="https://crownfall.nerom.site" target="_blank" rel="noopener">crownfall.nerom.site</a> · Every number: <a href="https://crownfall.nerom.site/proof" target="_blank" rel="noopener">crownfall.nerom.site/proof</a> · Code: <a href="https://github.com/neromtoobad/crownfall" target="_blank" rel="noopener">github.com/neromtoobad/crownfall</a></p>
+  <p class="small muted">Works in the browser on desktop and phone. The NEAR version stays up as it is until the new one replaces it.</p>
+</div></section>
+
+<section id="brand"><div class="wrap">
+  <div class="kicker">Logo and look</div>
+  <h2>The mark</h2>
+  <p class="read">A gold crown with an ember in the middle, the crown everyone is fighting for. The wordmark is set in Cinzel.</p>
+  <div class="brand">
+    <div class="tile dark"><svg role="img" aria-label="Crown mark on dark"><use href="#crown"/></svg><span class="w">CROWN</span></div>
+    <div class="tile light"><svg role="img" aria-label="Crown mark on light"><use href="#crown"/></svg><span class="w">CROWN</span></div>
+  </div>
+  <div class="sw">
+    <div><span style="background:#d6b26e"></span>Crown gold #D6B26E</div>
+    <div><span style="background:#c7643a"></span>Ember #C7643A</div>
+    <div><span style="background:#ece4d3"></span>Parchment #ECE4D3</div>
+    <div><span style="background:#121318"></span>Emberfall night #121318</div>
+  </div>
+</div></section>
+
+<section id="open"><div class="wrap read">
+  <div class="kicker">Open questions for the team</div>
+  <h2>What we need to decide</h2>
+  <ul class="plain">
+    <li><b>Handle and domain.</b> The name is Crown and the ticker is $CROWN. We still need the X handle and a domain.</li>
+    <li><b>Engine.</b> The plan is to stay in the browser and raise the art with Blender. An Unreal client can come later, because Unreal in a browser needs a GPU server for every player.</li>
+    <li><b>The Wardens.</b> Seven new characters with our own names and faces.</li>
+    <li><b>Which halls come along</b> into multiplayer first.</li>
+    <li><b>Token numbers.</b> The supply, fee split and launch route above are proposals.</li>
+  </ul>
+</div></section>
+
+<footer><div class="wrap">Crown team brief · draft of 30 Nov 2026 · all media is from the current NEAR build.</div></footer>
+
+<script>
+(function(){
+  var vids=document.querySelectorAll('video[data-lazy]');
+  if(!('IntersectionObserver' in window)){vids.forEach(function(v){v.preload='metadata';});return;}
+  var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){var v=e.target;
+    if(e.isIntersecting&&!reduce){var p=v.play();if(p&&p.catch)p.catch(function(){});}else{v.pause();}
+  });},{threshold:.35});
+  vids.forEach(function(v){io.observe(v);});
+})();
+</script>

@@ -425,7 +425,7 @@ function Pause() {
   return (
     <div className="pause" onClick={(e) => { if (e.target === e.currentTarget) pause(false); }}>
       <nav>
-        <div className="pause-mark">Crownfall</div>
+        <div className="pause-mark">Crown</div>
         <div className="pause-sub">{play.seat!.name} · House {h.name} · {h.seat}</div>
         <button onClick={() => pause(false)}>Resume</button>
         <button onClick={() => { pause(false); openMap(true); }}>Map of Vael</button>

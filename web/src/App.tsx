@@ -65,7 +65,7 @@ function Game() {
       <Loader />
       <Rotate />
       {mode !== 'play' && <header className="top">
-        <div className="mark">Crownfall</div>
+        <div className="mark">Crown</div>
         <div className="sub">The realm of Vael · eight houses · one Ashen Throne</div>
         <NearPill />
         <a className="near-pill lux3d-pill" href="/lux3d/index.html" target="_blank" rel="noreferrer"><span>World rebuilt with <b>Aholo Lux3D</b></span></a>
