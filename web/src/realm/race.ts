@@ -30,9 +30,12 @@ export interface ChainRaceView {
   startMs?: number;
   whips: [number, number][];
   settled: boolean; order: number[]; finishMs: number[];
-  /** gold backed on each house, and what the winners share once settled. */
+  /** The simulator failed and every bet can be taken back. */
+  voided?: boolean;
+  /** $CROWN backed on each house, and what the winners share once settled. */
   pools: number[]; payout: number;
-  ticket?: { bets: number[]; whips: number; claimed: boolean };
+  /** Your ticket: bets per house, whips used, and what claiming would pay now. */
+  ticket?: { bets: number[]; whips: number; claimed: boolean; owed?: number };
 }
 
 /** Put the contract's race on the track: built from its seed and laps, with every whip cracked on chain, and caught up

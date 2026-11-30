@@ -7,7 +7,7 @@ import { BRIDGES } from './bridges.ts';
 import { HIPPODROME, HOUSES, LANDMARKS, ROADS, roadCurve, yardOf } from './layout.ts';
 import { flags, ledger, note, pay } from './ledger.ts';
 import { takeSeal } from '../chain/game.ts';
-import { chain, onChain } from '../chain/near.ts';
+import { chain, onChain } from '../chain/evm.ts';
 import { PLACES, STABLES } from './places.ts';
 import { emitPlay, me, play, hush } from './play.ts';
 import { fanfare, stamp } from './sound.ts';
@@ -130,14 +130,19 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'mint', title: 'Coin of the Realm', giver: G('warwick'), needs: () => hasSeal('Gate'), seal: 'Mint',
-    brief: () => `Buy $${mine().coin} at the Mint, then enter your own hall and play its game once.`,
-    intro: () => [
+    brief: () => (onChain() ? `Join House ${mine().name} at the Mint for the season, then enter your own hall and play its game once.` : `Buy $${mine().coin} at the Mint, then enter your own hall and play its game once.`),
+    intro: () => onChain() ? [
+      { who: 'Corwin Aldous', text: 'A seat is a chair until there’s coin under it.' },
+      { who: 'Corwin Aldous', text: 'There’s one coin in Vael now: the crown. The houses are teams, and you sign for one each season, here at my counter. Everything you pay into a hall counts as favour for it.' },
+      { who: 'Corwin Aldous', text: 'Then go home and play your hall once. When the season ends, the house with the most favour takes the pot.' },
+    ] : [
       { who: 'Corwin Aldous', text: 'A seat is a chair until there’s coin under it.' },
       { who: 'Corwin Aldous', text: 'Every house strikes its own coin here, and every house is a merchant. Rush to buy and it’s dear; flood it with selling and it’s cheap. Buy some of your house’s coin.' },
       { who: 'Corwin Aldous', text: 'Then go home. Every hall in Vael has a game, and every round played burns that house’s coin. Play yours once. That’s how a coin earns its price here.' },
     ],
     steps: [
-      { text: () => `Buy some **$${mine().coin}** at the **Mint counter**`, target: () => { const p = PLACES.find((x) => x.id === 'mint')!; return [p.x, p.z]; }, check: (s) => since(flags.bought, s) && flags.bought!.h === seat().house },
+      { text: () => (onChain() ? `Join **House ${mine().name}** for the season at the **Mint counter**` : `Buy some **$${mine().coin}** at the **Mint counter**`), target: () => { const p = PLACES.find((x) => x.id === 'mint')!; return [p.x, p.z]; },
+        check: (s) => (onChain() ? chain.me?.house !== undefined : since(flags.bought, s) && flags.bought!.h === seat().house) },
       { text: () => `Ride home and enter **your hall** at ${mine().seat}`, target: () => doorAt(seat().house), check: () => play.inside === seat().house },
       { text: () => `Play **${mine().name}’s game** in your hall (the house stands you the first round)`, target: () => doorAt(seat().house), check: (s) => { const g = flagsGame.last; return !!g && g.t >= s.stepT0 && g.house === seat().house; } },
     ],
@@ -171,7 +176,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 'library', title: 'Read the Table', giver: G('qureshi'), needs: () => hasSeal('Mint'), seal: 'Library',
-    brief: () => (onChain() ? 'Go into Quillon’s Library and win a bid against Hobb’s cup (0.1 gold, settled by the contract).' : 'Go into Quillon’s Library and beat Hobb at Liar’s Dice (stake 1 gold).'),
+    brief: () => (onChain() ? 'Go into Quillon’s Library and win a bid against Hobb’s cup (10 $CROWN, settled by the contract).' : 'Go into Quillon’s Library and beat Hobb at Liar’s Dice (stake 1 gold).'),
     intro: () => [
       { who: 'Hobb Quillon', text: 'Sit down. Every lord in Vael bluffs. Very few do it well, and I’ve watched most of them try.' },
       { who: 'Hobb Quillon', text: 'Liar’s Dice. Five each, under the cup. Come inside, sit across from me, and beat me. Then the Library’s seal is yours.' },
@@ -371,7 +376,7 @@ function pass(m: Mission) {
   const live = onChain();
   if (live && m.seal) void takeSeal(SEALS.indexOf(m.seal));
   else pay(m.reward.near, `Mission passed: ${m.title}`);
-  story.card = { kind: 'passed', title: m.seal ? `Seal of the ${m.seal}` : 'Mission passed', sub: `${m.title}${live ? (m.seal ? ` · sealed${m.seal === 'Gate' ? ' (0.01 gold toll)' : ''}` : '') : ` · +${m.reward.near} gold`} · renown +${m.reward.renown}${m.reward.title ? ` · ${m.reward.title}` : ''}`, t: performance.now() };
+  story.card = { kind: 'passed', title: m.seal ? `Seal of the ${m.seal}` : 'Mission passed', sub: `${m.title}${live ? (m.seal ? ` · sealed${m.seal === 'Gate' ? ' (10 $CROWN toll)' : ''}` : '') : ` · +${m.reward.near} gold`} · renown +${m.reward.renown}${m.reward.title ? ` · ${m.reward.title}` : ''}`, t: performance.now() };
   emitPlay();
 }
 export function fail(reason: string) {

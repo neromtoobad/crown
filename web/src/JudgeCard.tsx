@@ -9,8 +9,8 @@ import { STABLES } from './realm/places.ts';
 import { doorOf } from './realm/rooms.ts';
 import { MISSIONS } from './realm/missions.ts';
 import { waypoint } from './Radar.tsx';
-import { buyCoin, burned } from './chain/game.ts';
-import { CONTRACT, EXPLORER, chain, units, useChain } from './chain/near.ts';
+import { join } from './chain/game.ts';
+import { CONTRACT, EXPLORER, chain, units, useChain } from './chain/evm.ts';
 import { lordByName } from './chain/SignIn.tsx';
 
 export const JUDGE = typeof window !== 'undefined' && new URLSearchParams(location.search).has('judge');
@@ -34,42 +34,38 @@ export function JudgeCard() {
   const [busy, setBusy] = useState('');
   // On a phone it starts folded to one line, so it doesn't sit on the thumb stick.
   const [open, setOpen] = useState(!TOUCH);
-  const [burnAt, setBurnAt] = useState<number>();
   useEffect(() => { void seatJudge(setBusy); }, []);
 
-  const house = p.seat?.house ?? 0, h = HOUSES[house];
   const me = c.me, acct = c.account;
-  const coins = units(me?.houses[house]?.coins);
-  // The hall line ticks when your plays go up AND the house's burned total rose while you watched.
-  useEffect(() => { if (burnAt === undefined && c.realm) setBurnAt(burned(house)); }, [c.realm, house, burnAt]);
+  const house = me?.house ?? p.seat?.house ?? 0, h = HOUSES[house];
   const gate = MISSIONS.find((m) => m.seal === 'Gate')!.giver.at;
 
   const lines: { claim: string; how: string; expect: string; done: boolean; act?: [string, () => void] }[] = [
     {
-      claim: 'Every house is a coin you can buy',
-      how: `Buys 0.05 gold of House ${h.name} at the Mint`,
-      expect: `${h.coin} lands in your purse; the house's gold reserve rises; 2% goes to the crown pool`,
-      done: coins > 0,
-      act: ['Buy now', () => { void buyCoin(house, 0.05).catch(() => {}); }],
+      claim: 'Houses are teams you join for the season',
+      how: `Joins House ${h.name} for this season`,
+      expect: 'the Realm records you as its player until the season turns; its player count goes up',
+      done: me?.house !== undefined,
+      act: ['Join now', () => { void join(house).catch(() => {}); }],
     },
     {
-      claim: 'Playing a hall game burns that house’s coin',
-      how: `With some of its coin, walk into your hall at ${h.seat} and play one round`,
-      expect: 'the entry is burned on chain: the house’s burned total goes up and its price per coin with it',
-      done: (me?.plays ?? 0) > 0 && burnAt !== undefined && burned(house) > burnAt,
+      claim: 'Hall entries are paid in $CROWN and count as favour',
+      how: `Walk into your hall at ${h.seat} and play one round`,
+      expect: '85% of the entry goes to the season pot, 10% to the treasury, 5% is burned, and all of it is favour for your house',
+      done: (me?.plays ?? 0) > 0 && units(me?.favour) > 0,
       act: ['Route to the hall', () => route([doorOf(h).x, doorOf(h).z])],
     },
     {
       claim: 'Races are run and settled by the contract',
       how: 'At the Hippodrome, bet on a house (or drive)',
-      expect: 'your gold goes into the pool; after the race the contract runs the same race you watched and pays the winners',
+      expect: 'your $CROWN goes into the pool; after the race the contract runs the same race you watched and pays the winners',
       done: !!me?.raced,
       act: ['Route to the Hippodrome', () => route([STABLES[0], STABLES[1]])],
     },
     {
       claim: 'Seals are kept on chain',
       how: 'Meet Sten Harrow at the Gate and drive the reins course',
-      expect: 'the Gate seal is written to your account (a 0.01 gold toll goes to the crown pool)',
+      expect: 'the Gate seal is written to your account (a 10 $CROWN toll, 85% of it to the season pot)',
       done: (me?.seals?.length ?? 0) > 0,
       act: ['Route to the Gate', () => route(gate)],
     },
@@ -86,7 +82,7 @@ export function JudgeCard() {
         <>
           <p className="judge-acct">
             {acct
-              ? <>Signed in as <a href={`${EXPLORER}/address/${acct}`} target="_blank" rel="noreferrer">{acct}</a>, made just now with testnet gold in it. Every transaction is listed there.</>
+              ? <>Signed in as <a href={`${EXPLORER}/address/${acct}`} target="_blank" rel="noreferrer">{acct}</a>, made just now with test $CROWN and a little gas. Every transaction is listed there.</>
               : busy || 'Making your judge account…'}
           </p>
           <ol>{lines.map((l) => (

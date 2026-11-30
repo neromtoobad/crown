@@ -1,13 +1,14 @@
-// Top left in play: play testnet (connect), who you are, and what is being signed right now.
+// Top left in play: sign in, who you are (address, $CROWN, ETH for gas), and what is being signed right now.
 import { useEffect, useState } from 'react';
 import { NearMark } from '../NearMark.tsx';
-import { CONTRACT, EXPLORER, chain, disconnect, onChain, openSignIn, refresh, restore, useChain } from './near.ts';
+import { EXPLORER, chain, disconnect, onChain, openSignIn, refresh, restore, short, useChain } from './evm.ts';
 import { startRacePolling } from './races.ts';
-import { TOUCH, wallet } from '../realm/play.ts';
+import { TOUCH, openPanel, wallet } from '../realm/play.ts';
+import { fmt } from '../realm/ledger.ts';
 import { OFFLINE } from '../realm/offline.ts';
 
 let started = false;
-/** Bring back a wallet signed in on an earlier visit, and start following the races. Safe to call more than once. */
+/** Bring back a player signed in on an earlier visit, and start following the races. Safe to call more than once. */
 export function startChain() {
   if (OFFLINE || started) return;
   started = true;
@@ -17,7 +18,6 @@ export function startChain() {
 }
 export function ChainBar() {
   const c = useChain();
-  if (OFFLINE) return null;
   const [, tick] = useState(0);
   useEffect(() => {
     startChain();
@@ -26,11 +26,15 @@ export function ChainBar() {
   }, []);
   const fresh = c.lastTx && Date.now() - c.lastTx.t < 7000;
   useEffect(() => { if (!fresh) return; const t = setTimeout(() => tick((n) => n + 1), 7200); return () => clearTimeout(t); }, [fresh]);
+  if (OFFLINE) return null;
   return (
     <div className="chainbar">
       {c.account ? (
-        <div className="who" title={`Signed in testnet. Realm contract: ${CONTRACT}`}>
-          <NearMark size={13} /><b>{c.account.length > 22 ? `${c.account.slice(0, 10)}…${c.account.slice(-9)}` : c.account}</b><span>{c.via === 'google' ? 'Google · testnet' : 'testnet'}</span>
+        <div className="who" title={`Signed in on Robinhood Chain testnet as ${c.account}`}>
+          <NearMark size={13} />
+          <a href={`${EXPLORER}/address/${c.account}`} target="_blank" rel="noreferrer"><b>{c.me?.name || short(c.account)}</b></a>
+          <span>{fmt(c.balance)} $CROWN · {c.eth < 0.00001 ? 'out of gas' : `${c.eth.toFixed(5)} ETH`}</span>
+          <button className="board-btn" onClick={() => openPanel({ id: 'board', verb: 'Read', what: 'the leaderboard', panel: 'board' })} title="The leaderboard">Board</button>
           <button onClick={() => void disconnect()} aria-label="Sign out">×</button>
         </div>
       ) : (
@@ -40,8 +44,8 @@ export function ChainBar() {
       {!c.busy && c.error && <div className="err">{c.error}</div>}
       {!c.busy && !c.error && fresh && c.lastTx && (
         c.lastTx.hash
-          ? <a className="done" href={`${EXPLORER}/txns/${c.lastTx.hash}`} target="_blank" rel="noreferrer">✓ {c.lastTx.what} ·</a>
-          : <a className="done" href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">✓ {c.lastTx.what} ·</a>
+          ? <a className="done" href={`${EXPLORER}/tx/${c.lastTx.hash}`} target="_blank" rel="noreferrer">✓ {c.lastTx.what} ·</a>
+          : <a className="done" href={`${EXPLORER}/address/${c.account}`} target="_blank" rel="noreferrer">✓ {c.lastTx.what} ·</a>
       )}
     </div>
   );

@@ -3,6 +3,7 @@
 //   GET  /api/lord                                   -> { google, open, chainId, pow }
 //   POST /api/lord { via: 'google', credential }     -> { address, key, via, funded }
 //   POST /api/lord { via: 'name', address, nonce }   -> { address, via, funded }
+//   POST /api/lord { via: 'settle' }                  -> { race, tx } or { race, waiting }
 //
 // Google: the ID token is checked with Google, then the player's key is derived from the Google account
 // (HMAC of LORD_SECRET and the Google user id). The same Google login finds the same wallet on any device. That makes
@@ -20,6 +21,7 @@
 //   GOOGLE_CLIENT_ID
 //   CROWN_FAUCET: the faucet contract
 //   CROWN_TOKEN
+//   CROWN_RACES: the races contract, for the keeper
 //   RPC_URL: optional
 import { createHash, createHmac } from 'node:crypto';
 import { createPublicClient, createWalletClient, defineChain, formatEther, http, parseAbi, parseEther, type Address, type Hex } from 'viem';
@@ -47,9 +49,19 @@ const fail = (status: number, error: string): Reply => ({ status, body: { error 
 
 const erc20 = parseAbi(['function balanceOf(address) view returns (uint256)']);
 const faucetAbi = parseAbi(['function drip(address to, uint256 amount)']);
+const racesAbi = parseAbi([
+  'function raceCount() view returns (uint32)',
+  'function settle(uint32 race) returns (uint8[8])',
+]);
+const raceView = parseAbi([
+  'struct RaceView { uint32 n; uint32 seed; uint8 laps; bool started; bool settled; bool swept; bool voided; uint64 calledAt; uint64 offAt; uint64 startedAt; uint32 ticks; address sim; uint256[8] pools; uint256 payout; uint256 claimed; uint8[8] order; uint32[8] finishMs; uint32[] whipTicks; uint8[] whipHouses; }',
+  'function getRace(uint32 race) view returns (RaceView)',
+]);
+const WHIP_SECS = 40n;
+const SETTLE_FLOOR = parseEther('0.00015'); // settling a 3-lap race burns ~0.0001 ETH of gas
 
 function clients(env: Env) {
-  const transport = http(env.RPC_URL || robinhoodTestnet.rpcUrls.default.http[0]);
+  const transport = http(env.RPC_URL || robinhoodTestnet.rpcUrls.default.http[0], { retryCount: 6, retryDelay: 1000 });
   const pub = createPublicClient({ chain: robinhoodTestnet, transport });
   const drip = env.DRIP_KEY ? privateKeyToAccount(env.DRIP_KEY as Hex) : undefined;
   const wallet = drip ? createWalletClient({ chain: robinhoodTestnet, transport, account: drip }) : undefined;
@@ -83,6 +95,31 @@ async function topUp(env: Env, to: Address, via: 'google' | 'name') {
     sent.crown = formatEther(CROWN[via]); sent.crownTx = hash;
   }
   return sent;
+}
+
+// ---------- the race keeper ----------
+// Settling runs the whole race in the contract (~10M gas, ~0.0001 ETH): more than a new player's gas drip. Settling is
+// open to anyone, so the server's drip wallet does it for everyone once the whip window has closed. One at a time.
+let settlingNow: Promise<Reply> | undefined;
+async function keeper(env: Env): Promise<Reply> {
+  if (!env.CROWN_RACES) return fail(503, 'the race keeper is not set up on this server');
+  const { pub, wallet, drip } = clients(env);
+  if (!wallet || !drip) return fail(503, 'the race keeper is not set up on this server');
+  const races = env.CROWN_RACES as Address;
+  const count = await pub.readContract({ address: races, abi: racesAbi, functionName: 'raceCount' });
+  if (count === 0) return { status: 200, body: { waiting: 'no race yet' } };
+  const race = count - 1;
+  const r = await pub.readContract({ address: races, abi: raceView, functionName: 'getRace', args: [race] });
+  if (r.settled) return { status: 200, body: { race, waiting: 'already settled' } };
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const from = r.started ? r.startedAt : r.offAt;
+  if (now < from + WHIP_SECS + 2n) return { status: 200, body: { race, waiting: 'still running' } };
+  if ((await pub.getBalance({ address: drip.address })) < SETTLE_FLOOR) return fail(503, "the realm's gas wallet is empty right now");
+  const gas = await pub.estimateContractGas({ address: races, abi: racesAbi, functionName: 'settle', args: [race], account: drip });
+  const hash = await wallet.writeContract({ address: races, abi: racesAbi, functionName: 'settle', args: [race], gas: (gas * 11n) / 10n });
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  if (rc.status !== 'success') return fail(502, `settling race ${race} failed`);
+  return { status: 200, body: { race, tx: hash } };
 }
 
 // ---------- Google ----------
@@ -123,6 +160,10 @@ export async function lord(method: string, body: unknown, env: Env): Promise<Rep
     const b = (typeof body === 'string' ? JSON.parse(body || '{}') : body ?? {}) as Record<string, unknown>;
     if (b.via === 'google') return await google(env, b.credential);
     if (b.via === 'name') return await byName(env, b);
+    if (b.via === 'settle') {
+      settlingNow ??= keeper(env).finally(() => { settlingNow = undefined; });
+      return await settlingNow;
+    }
     return fail(400, 'via must be google or name');
   } catch (e) {
     console.error('[lord]', e);

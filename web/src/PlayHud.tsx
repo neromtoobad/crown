@@ -18,11 +18,11 @@ import { Fade, SealBar, SealGlyph } from './StoryHud.tsx';
 import { MISSIONS, WARDENS, nextHint, story } from './realm/missions.ts';
 import { ROOMS, doorOf, libDoor } from './realm/rooms.ts';
 import { ChainBar } from './chain/ChainBar.tsx';
-import { buyCoin, burned, claimCrown, crownOf, endSeason, favour, held, price, quoteOf, sellCoin, supply, type Crown } from './chain/game.ts';
-import { CONTRACT, EXPLORER, ensureKey, onChain, openSignIn, signsHere, units, useChain } from './chain/near.ts';
+import { buyCoin, claimCrown, claimFaucet, crownOf, endSeason, houseFavour, join, myFavour, sellCoin, type Crown } from './chain/game.ts';
+import { ADDR, CONTRACT, EXPLORER, onChain, openSignIn, short, units, useChain } from './chain/evm.ts';
 import { SignIn } from './chain/SignIn.tsx';
+import { useBoard } from './chain/board.ts';
 import { JUDGE, JudgeCard } from './JudgeCard.tsx';
-import { WeekPanel } from './WeekPanel.tsx';
 import { OFFLINE } from './realm/offline.ts';
 import { musicOn, setMusic } from './realm/music.ts';
 import './realm/cues.ts'; // doors, pages, clicks and the Mint clerk follow play from here
@@ -109,17 +109,17 @@ function SeatPicker() {
   const c = useChain();
   const h = HOUSES[house];
   const seat = () => ({ body, house, name: name.trim() || 'A nameless lord', motto: motto.trim() });
-  // With a wallet: approve the game key now, once, so the first hall round doesn't stop for a popup. If it's
-  // declined you still go in, and the key is asked for again at your first round.
+  // Signed in: take the seat, and join the chosen house for the season on chain if you haven't joined one yet.
   const enter = async () => {
     if (OFFLINE) { practise(); takeSeat(seat()); return; }
     if (!c.account) { openSignIn(name); return; }
-    setEntering(true);
-    try { await ensureKey(); } catch { /* asked again later */ }
-    setEntering(false);
-    takeSeat(seat());
+    if (c.me && c.me.house === undefined) {
+      setEntering(true);
+      try { await join(house); } catch { /* the chain bar shows why; you can join at the Mint */ }
+      setEntering(false);
+    }
+    takeSeat({ ...seat(), house: c.me?.house ?? house });
   };
-  const short = (a: string) => (a.length > 26 ? `${a.slice(0, 12)}…${a.slice(-10)}` : a);
   return (
     <div className="scrim">
       <form className="picker" style={{ ['--c' as string]: h.colors[0], ['--c2' as string]: h.colors[1] }}
@@ -129,11 +129,11 @@ function SeatPicker() {
         {!OFFLINE && <div className={`wallet-step ${c.account ? 'on' : ''}`}>
           <NearMark size={22} />
           {c.account ? (
-            <div><b>{short(c.account)}</b><span>{signsHere()
-              ? 'Your account. Coins, hall rounds, seals and bets all sign in this browser, with no popups.'
-              : `Connected testnet. ${c.keyed ? 'Game key ready: hall rounds, seals and whips sign without a popup.' : 'On the way in your wallet asks once for a game key, so hall rounds and seals sign without a popup.'}`}</span></div>
+            <div><b>{c.me?.name || short(c.account)}</b><span>{c.me?.house !== undefined
+              ? `${fmt(c.balance)} $CROWN. You play for House ${HOUSES[c.me.house].name} this season. Hall rounds, seals and bets all sign in this browser, with no popups.`
+              : `${fmt(c.balance)} $CROWN. Pick your house below: you join it for the season on the way in. Everything you pay into the halls counts as its favour.`}</span></div>
           ) : (
-            <div><b>Sign in to play</b><span>With Google or just a name, and the realm makes you a account with a little gold in it. No wallet needed. Your coin, rounds, seals and bets live in the realm contract.</span></div>
+            <div><b>Sign in to play</b><span>With Google or just a name. You get a key in this browser, a little gas and some test $CROWN on Robinhood Chain testnet. No wallet needed.</span></div>
           )}
           {!c.account && <button type="button" className="near-btn" onClick={() => openSignIn(name)} disabled={!!c.busy}>Sign in</button>}
           {c.error && !c.busy && <p className="err">{c.error}</p>}
@@ -141,11 +141,15 @@ function SeatPicker() {
         <label>Who walks for you</label>
         <div className="chips">{BODIES.map((b) => <button type="button" key={b.id} className={b.id === body ? 'on' : ''} onClick={() => setBody(b.id)}>{b.name}</button>)}</div>
         <label>Your house</label>
-        <div className="houses">{HOUSES.map((x) => (
-          <button type="button" key={x.id} className={x.id === house ? 'on' : ''} style={{ ['--c' as string]: x.colors[0], ['--c2' as string]: x.colors[1] }} onClick={() => setHouse(x.id)}>
-            <i /><span><b>{x.name}</b><small>{x.sigil} · ${x.coin}</small></span>
-          </button>
-        ))}</div>
+        <div className="houses">{HOUSES.map((x) => {
+          // Joined on chain this season: that's your house until the season turns.
+          const locked = c.me?.house !== undefined && c.me.house !== x.id;
+          return (
+            <button type="button" key={x.id} disabled={locked} className={x.id === (c.me?.house ?? house) ? 'on' : ''} style={{ ['--c' as string]: x.colors[0], ['--c2' as string]: x.colors[1] }} onClick={() => setHouse(x.id)}>
+              <i /><span><b>{x.name}</b><small>{x.sigil}{c.account ? '' : ` · $${x.coin}`}</small></span>
+            </button>
+          );
+        })}</div>
         <div className="row2">
           <div><label htmlFor="nm">Your name</label><input id="nm" value={name} maxLength={28} placeholder="Ser Ada of Vinehold" onChange={(e) => setName(e.target.value)} /></div>
           <div><label htmlFor="mo">Your words</label><input id="mo" value={motto} maxLength={40} placeholder="We do not kneel" onChange={(e) => setMotto(e.target.value)} /></div>
@@ -153,7 +157,7 @@ function SeatPicker() {
         <div className="actions">
           <button type="button" className="ghost" onClick={() => { play.picking = false; setMode('map'); }}>Not now</button>
           {!OFFLINE && !c.account && <button type="button" className="link practise" onClick={() => { practise(); takeSeat(seat()); }}>Practice without signing in</button>}
-          <button type="submit" className="go" disabled={entering}>{entering ? 'Approve the game key in your wallet…' : c.account || OFFLINE ? `Enter the realm as House ${h.name}` : 'Sign in to enter'}</button>
+          <button type="submit" className="go" disabled={entering || !!c.busy}>{entering ? `Joining House ${h.name}…` : c.account && c.me?.house === undefined ? `Join House ${h.name} and enter` : c.account || OFFLINE ? `Enter the realm as House ${HOUSES[c.me?.house ?? house].name}` : 'Sign in to enter'}</button>
         </div>
       </form>
     </div>
@@ -181,7 +185,7 @@ function Panel({ prompt }: { prompt: Prompt }) {
       <div className={`panel ${prompt.panel === 'seals' ? 'book' : ''}`} style={{ ['--c' as string]: h.colors[0] }} onClick={(e) => e.stopPropagation()}>
         <button className="x" onClick={close} aria-label="Close">Esc</button>
         {prompt.panel === 'mint' && <MintPanel />}
-        {prompt.panel === 'week' && <WeekPanel back={() => openPanel({ ...prompt, panel: 'mint' })} />}
+        {prompt.panel === 'board' && <Board />}
         {prompt.panel === 'war' && <WarPanel house={seat.house} />}
         {prompt.panel === 'gate-of' && <GateOf house={h.id} />}
         {prompt.panel === 'lord' && <LordPanel house={h.id} />}
@@ -198,46 +202,76 @@ function Panel({ prompt }: { prompt: Prompt }) {
 
 function MintPanel() {
   usePlay();
+  useChain();
+  return onChain() ? <ChainMint /> : <PracticeMint />;
+}
+
+/** On chain the Mint hands out test $CROWN and is where you join a house for the season. */
+function ChainMint() {
   const c = useChain();
-  const [h, setH] = useState(play.seat!.house);
-  const [amt, setAmt] = useState(onChain() ? '0.1' : '1');
+  const me = c.me, realm = c.realm;
+  const [h, setH] = useState(me?.house ?? play.seat!.house);
   const x = HOUSES[h];
-  const n = Number(amt) || 0;
-  const live = onChain();
-  const purse = live ? c.balance : ledger.near;
-  const q = quoteOf(h);
-  const [why, setWhy] = useState(false);
+  const wait = (me?.faucetAt ?? 0) - Date.now(), mins = Math.ceil(wait / 60_000);
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(i); }, []);
   return (
     <>
-      <div className="eyebrow">The Aldous Mint · {live ? 'on practice' : 'practice purse'}</div>
+      <div className="eyebrow">The Aldous Mint · Robinhood Chain testnet</div>
+      <h2>Test $CROWN, and your house for the season</h2>
+      <p className="lede">Every hall entry, the Gate’s toll, a Library stake, a bet and a whip is paid in $CROWN. Of every fee, 85% goes to the season pot, 10% to the treasury and 5% is burned. Join a house for the season and everything you pay in counts as its favour. When the season ends, the house with the most favour is crowned and its players share the pot.</p>
+      <dl className="stats">
+        <div><dt>You hold</dt><dd>{fmt(c.balance)} $CROWN</dd></div>
+        <div><dt>Gas</dt><dd>{c.eth.toFixed(5)} ETH</dd></div>
+        <div><dt>Season {realm?.season ?? '…'} pot</dt><dd>{fmt(units(realm?.pot))} $CROWN</dd></div>
+      </dl>
+      <div className="trade">
+        <button className="go" disabled={!!c.busy || wait > 0} onClick={() => void claimFaucet().catch(() => {})}>Claim 1,000 test $CROWN</button>
+        <span className="honest">{wait > 0 ? `Once a day. Next claim in ${Math.floor(mins / 60)} h ${mins % 60} min.` : 'Once a day, from the faucet.'}</span>
+      </div>
+      {me?.house !== undefined ? (
+        <p className="slip">You play for <b>House {HOUSES[me.house].name}</b> this season, with {fmt(units(me.favour))} favour so far. You can switch when the season turns.</p>
+      ) : (
+        <>
+          <h3>Join a house for season {realm?.season ?? ''}</h3>
+          <div className="chips">{HOUSES.map((y) => <button key={y.id} className={y.id === h ? 'on' : ''} onClick={() => setH(y.id)}>{y.name}</button>)}</div>
+          <dl className="stats">
+            <div><dt>Favour this season</dt><dd>{fmt(houseFavour(h))}</dd></div>
+            <div><dt>Players</dt><dd>{realm?.houses[h]?.members ?? 0}</dd></div>
+          </dl>
+          <div className="trade"><button className="go" disabled={!!c.busy || !me} onClick={() => void join(h).catch(() => {})}>Join House {x.name}</button></div>
+          <p className="honest">Once a season: no switching until it turns.</p>
+        </>
+      )}
+      <p className="honest">Live testnet: the <a href={`${EXPLORER}/address/${ADDR.token}`} target="_blank" rel="noreferrer">$CROWN token</a> and the <a href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">Realm contract</a>. Everything signs in this browser.</p>
+    </>
+  );
+}
+
+/** Off chain the Mint sells practice house coin on a curve, kept in this browser. */
+function PracticeMint() {
+  usePlay();
+  const [h, setH] = useState(play.seat!.house);
+  const [amt, setAmt] = useState('1');
+  const x = HOUSES[h];
+  const n = Number(amt) || 0;
+  return (
+    <>
+      <div className="eyebrow">The Aldous Mint · practice purse</div>
       <h2>Buy and sell house coin</h2>
-      <p className="lede">{live
-        ? 'Each house is a merchant: its coin is worth a share of its gold purse, and it asks more when buyers rush in and pays less when sellers flood it. Every round played in a hall burns coin, which raises every holder’s share.'
-        : 'A house coin is worth its house’s gold reserve divided by its supply. Every round played in a hall burns coin, so the price only climbs while people play. A 5% fee on each trade: 3 points stay in the reserve, 2 go to the crown pool.'}</p>
+      <p className="lede">A house coin is worth its house’s gold reserve divided by its supply. Every round played in a hall burns coin, so the price only climbs while people play. A 5% fee on each trade: 3 points stay in the reserve, 2 go to the crown pool.</p>
       <div className="chips">{HOUSES.map((y) => <button key={y.id} className={y.id === h ? 'on' : ''} onClick={() => setH(y.id)}>${y.coin}</button>)}</div>
       <dl className="stats">
-        {q ? <>
-          <div title={q.why.join('\n')}><dt>Buy at</dt><dd>{q.buy.toPrecision(3)} gold{q.factor !== 1 && <small className={q.factor > 1 ? 'up' : 'down'}> ×{q.factor.toFixed(2)}</small>}</dd></div>
-          <div title={q.why.join('\n')}><dt>Sell at</dt><dd>{q.shut ? 'shut' : <>{q.sell.toPrecision(3)} gold{q.sellFactor !== 1 && <small className="down"> ×{q.sellFactor.toFixed(2)}</small>}</>}</dd></div>
-        </> : <div><dt>Price</dt><dd>{price(h).toPrecision(3)} gold</dd></div>}
-        <div><dt>Supply</dt><dd>{fmt(supply(h))}</dd></div>
-        {live && <div><dt>Burned</dt><dd>{fmt(burned(h))}</dd></div>}
-        <div><dt>You hold</dt><dd>{fmt(held(h))} ${x.coin}</dd></div>
+        <div><dt>Price</dt><dd>{priceAt(ledger.supply[h]).toPrecision(3)} gold</dd></div>
+        <div><dt>Supply</dt><dd>{fmt(ledger.supply[h])}</dd></div>
+        <div><dt>You hold</dt><dd>{fmt(ledger.held[h])} ${x.coin}</dd></div>
       </dl>
-      {q && <div className={`merchant${q.shut ? ' shut' : ''}`}>
-        {q.shut && <b>House {x.name} is shut. A run drained its purse to {q.reserve.toFixed(3)} gold. Buying ${x.coin} invests in it: the hall reopens at {q.reopenAt.toFixed(3)} gold.</b>}
-        <button className="link" onClick={() => setWhy(!why)}>{why ? 'Hide' : 'Why this price?'}</button>
-        {why && <ul>{q.why.map((w) => <li key={w}>{w}</li>)}</ul>}
-      </div>}
       <div className="trade">
         <input value={amt} inputMode="decimal" onChange={(e) => setAmt(e.target.value)} aria-label="gold to spend" />
-        <button className="go" disabled={n <= 0 || n > purse || !!c.busy} onClick={() => void buyCoin(h, n)}>{q?.shut ? 'Invest' : 'Buy with'} {n || 0} gold</button>
-        <button className="ghost" disabled={held(h) <= 0 || !!c.busy || !!q?.shut} onClick={() => void sellCoin(h, held(h) / 2)}>Sell half</button>
+        <button className="go" disabled={n <= 0 || n > ledger.near} onClick={() => void buyCoin(h, n)}>Buy with {n || 0} gold</button>
+        <button className="ghost" disabled={ledger.held[h] <= 0} onClick={() => void sellCoin(h, ledger.held[h] / 2)}>Sell half</button>
       </div>
-      {!OFFLINE && <button className="ff" onClick={() => openPanel({ id: 'week', verb: 'Watch', what: 'a week at the Mint', panel: 'week' })}>▶▶ Fast-forward a week <span>Watch these prices move under the same rule</span></button>}
-      {live
-        ? <p className="honest">Live testnet: <a href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">{CONTRACT}</a>. {signsHere() ? 'Buying, selling and hall rounds all sign in this browser.' : 'Buying asks your wallet; selling and hall rounds use the game key.'}</p>
-        : <p className="honest">Your purse is kept in this browser.</p>}
+      <p className="honest">Your purse is kept in this browser.{OFFLINE ? '' : ' Sign in to play for real test $CROWN on Robinhood Chain.'}</p>
     </>
   );
 }
@@ -300,9 +334,9 @@ function Council() {
   // Last season's result and your share of it, read fresh each time the hall opens (and after crowning or claiming).
   const load = () => { if (live && c.account && season > 1) void crownOf(season - 1, c.account).then(setPast).catch(() => setPast(null)); };
   useEffect(load, [live, c.account, season]); // eslint-disable-line react-hooks/exhaustive-deps
-  const endsMs = realm ? Number(BigInt(realm.season_ends_ns) / 1_000_000n) : 0;
+  const endsMs = realm ? realm.seasonEnds * 1000 : 0;
   const left = endsMs - Date.now();
-  const fav = (h: number) => (live ? units(realm!.houses[h].favour) : favour(h));
+  const fav = houseFavour;
   const order = HOUSES.map((x) => x.id).sort((a, b) => fav(b) - fav(a));
   const top = Math.max(1e-9, fav(order[0]));
   const clock = left > 0 ? `${Math.floor(left / 3_600_000)} h ${Math.floor((left % 3_600_000) / 60_000)} min left` : 'over: the throne is waiting for a crowning';
@@ -312,28 +346,31 @@ function Council() {
     <>
       <div className="eyebrow">Emberfall · the hall of the Ashen Throne{live ? ' · testnet' : ''}</div>
       <h2>Season {season} of the Ashen Throne</h2>
-      <p className="lede">When a season ends, the house with the most favour takes the throne, and the crown pool goes to the players who won it that favour, each by their own share. Favour comes from rounds played in the halls, and more from rounds won.</p>
+      <p className="lede">When a season ends, the house with the most favour takes the throne, and the season pot goes to the players who won it that favour, each by their own share. Favour comes from what you pay into the halls and whips, and more from rounds the chain judges you won.</p>
       {live ? (
         <dl className="stats">
           <div><dt>Season</dt><dd>{clock}</dd></div>
-          <div><dt>Crown pool</dt><dd>{units(realm!.pool).toFixed(4)} gold</dd></div>
+          <div><dt>Season pot</dt><dd>{fmt(units(realm!.pot))} $CROWN</dd></div>
         </dl>
       ) : null}
+      {live && <div className="go-row"><button className="ghost" onClick={() => openPanel({ id: 'board', verb: 'Read', what: 'the leaderboard', panel: 'board' })}>The leaderboard: every player by favour</button></div>}
       {live && left <= 0 && (
         <div className="go-row"><button className="go" disabled={busy || !!c.busy} onClick={() => void act(endSeason)}>Crown the house with the most favour</button></div>
       )}
       {live && past && (
         <div className="throne-past">
-          <b>Season {past.season}: {past.crowned === null ? 'nobody earned favour, so nobody was crowned.' : `House ${HOUSES[past.crowned].name} took the throne, with a pool of ${units(past.pool).toFixed(4)} gold.`}</b>
+          <b>Season {past.season}: {past.crowned === null ? 'nobody earned favour, so nobody was crowned.' : `House ${HOUSES[past.crowned].name} took the throne, with a pot of ${fmt(units(past.pot))} $CROWN.`}</b>
           {past.crowned !== null && (past.claimed
-            ? <span>You took your share: {share.toFixed(4)} gold.</span>
-            : share > 0
-              ? <button className="go" disabled={busy || !!c.busy} onClick={() => void act(() => claimCrown(past.season, share))}>Take your share: {share.toFixed(4)} gold</button>
-              : <span>You earned no favour with House {HOUSES[past.crowned].name} that season, so there is no share for you.</span>)}
+            ? <span>You took your share: {fmt(share)} $CROWN.</span>
+            : past.closed
+              ? <span>Claims for that season have closed.</span>
+              : share > 0
+                ? <button className="go" disabled={busy || !!c.busy} onClick={() => void act(() => claimCrown(past.season, share))}>Take your share: {fmt(share)} $CROWN</button>
+                : <span>You earned no favour with House {HOUSES[past.crowned].name} that season, so there is no share for you.</span>)}
         </div>
       )}
       <div className="list throne-list">{order.map((h) => {
-        const x = HOUSES[h], mine = live ? units(c.me?.houses[h]?.favour) : 0;
+        const x = HOUSES[h], mine = live ? myFavour(h) : 0;
         return (
           <div key={h} className="item flat throne-row" style={{ ['--c' as string]: x.colors[0] }}>
             <b>House {x.name}</b><small>{fmt(fav(h))} favour{mine > 0 ? ` · ${fmt(mine)} of it yours` : ''}</small>
@@ -342,8 +379,51 @@ function Council() {
         );
       })}</div>
       {live
-        ? <p className="honest">Read from <a href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">{CONTRACT}</a>. Anyone can crown the house once the season is over (<code>end_season</code>); each player takes their own share (<code>claim_crown</code>).</p>
+        ? <p className="honest">Read from the <a href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">Realm contract</a>. Anyone can crown the house once the season is over (<code>endSeason</code>); each player takes their own share (<code>claimCrown</code>).</p>
         : <p className="honest">This is your practice favour, kept in this browser.</p>}
+    </>
+  );
+}
+
+/** The leaderboard: this season's players by favour, and the houses, read from the Realm's events. */
+function Board() {
+  const c = useChain();
+  const { board, err } = useBoard();
+  const me = c.account?.toLowerCase();
+  const top = Math.max(1e-9, board?.houses[0]?.favour ?? 0);
+  return (
+    <>
+      <div className="eyebrow">The leaderboard · season {board?.season ?? c.realm?.season ?? '…'} · Robinhood Chain testnet</div>
+      <h2>Who leads the realm</h2>
+      <p className="lede">Favour this season, from the Realm contract’s own events: every entry, whip and judged win. The house with the most is crowned when the season ends.</p>
+      {!board && !err && <p className="honest">Reading the chain…</p>}
+      {err && <p className="err">{err}</p>}
+      {board && (
+        <>
+          <h3>The houses</h3>
+          <div className="list throne-list">{board.houses.map((x) => {
+            const h = HOUSES[x.id];
+            return (
+              <div key={x.id} className="item flat throne-row" style={{ ['--c' as string]: h.colors[0] }}>
+                <b>House {h.name}</b><small>{fmt(x.favour)} favour · {x.members} {x.members === 1 ? 'player' : 'players'}</small>
+                <i style={{ width: `${(x.favour / top) * 100}%` }} />
+              </div>
+            );
+          })}</div>
+          <h3>The players</h3>
+          {board.players.length === 0 ? <p className="honest">Nobody has joined a house this season yet.</p> : (
+            <ol className="board">{board.players.slice(0, 25).map((p, i) => (
+              <li key={p.address} className={p.address === me ? 'mine' : ''} style={{ ['--c' as string]: p.house !== undefined ? HOUSES[p.house].colors[0] : 'var(--gold)' }}>
+                <span className="pos">{i + 1}</span>
+                <a href={`${EXPLORER}/address/${p.address}`} target="_blank" rel="noreferrer"><b>{p.name || short(p.address)}</b></a>
+                <small>{p.house !== undefined ? `House ${HOUSES[p.house].name}` : 'no house'}</small>
+                <span className="fav">{fmt(p.favour)}</span>
+              </li>
+            ))}</ol>
+          )}
+          <p className="honest">Read up to block {board.block.toString()} of <a href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">the Realm contract</a>.</p>
+        </>
+      )}
     </>
   );
 }
@@ -406,12 +486,12 @@ function RacePanel({ onGo }: { onGo: () => void }) {
       <div className="eyebrow">The Marlowe Hippodrome · the stables</div>
       <h2>{run ? 'The next race' : race.cup.name}</h2>
       {run ? <p className="lede">{race.cup.name} is running now. Take the reins and you drive House {mine.name}'s chariot in the race after it; you watch this one from the stands meanwhile. The inside lanes are shorter but crowded; a chariot in your way blocks you.</p> : <p className="lede">{race.cup.laps} {race.cup.laps === 1 ? 'lap' : 'laps'} of {Math.round(laneLen(laneR(3.5)) / M)} m. You drive House {mine.name}'s chariot from lane {lane + 1}. The inside lanes are shorter but crowded; a chariot in your way blocks you.</p>}
-      <ul className="keys"><li><kbd>A</kbd><kbd>D</kbd> change lane</li><li><kbd>Space</kbd> whip (three cracks, each burns 10 ${mine.coin})</li></ul>
+      <ul className="keys"><li><kbd>A</kbd><kbd>D</kbd> change lane</li><li><kbd>Space</kbd> whip (three cracks a race)</li></ul>
       <div className="actions">
         <button className="go" onClick={() => { startDrive(); onGo(); }}>{race.chain ? 'Drive in a practice heat' : run ? 'Take the reins in the next race' : 'Take the reins'}</button>
         <button className="ghost" onClick={() => { setWatch(true); onGo(); }}>{onChain() ? 'Watch and bet' : 'Watch from the stands'}</button>
       </div>
-      {onChain() && <p className="honest">The races are run by the contract: you bet real testnet gold and crack whips that burn house coin, but you can’t drive them. Driving is a practice heat.</p>}
+      {onChain() && <p className="honest">The races are run by the contract: you bet test $CROWN and crack whips (10 $CROWN each, counted as favour), but you can’t drive them. Driving is a practice heat.</p>}
       <p className="honest">Each move is logged with its tick, so the contract can replay the race and check the result.</p>
       {live.race.backed !== undefined && <p className="slip">You have backed House {HOUSES[live.race.backed].name} in this race.</p>}
     </>
@@ -439,7 +519,7 @@ function Pause() {
           <dt>{TOUCH ? 'Map' : 'M'}</dt><dd>the map · click it to set a waypoint</dd>
           {!TOUCH && <><dt>N</dt><dd>music on or off</dd></>}
         </dl>
-        <footer><NearPill /><span>{onChain() ? `Playing testnet · ${CONTRACT}` : 'Your purse and seals are kept in this browser.'}</span></footer>
+        <footer><NearPill /><span>{onChain() ? `Playing on Robinhood Chain testnet · ${short(CONTRACT)}` : 'Your purse and seals are kept in this browser.'}</span></footer>
       </nav>
     </div>
   );
@@ -456,11 +536,13 @@ function SealBook() {
     <>
       <div className="eyebrow">The Seal Book · House {HOUSES[mine].name}</div>
       <h2>Seven seals for the Ashen Throne</h2>
-      <p className="lede">The king of Vael is dead. By the old law the throne goes to whoever earns the seals of the Seven Wardens this season. Every house strikes its own coin, and every game played in a house's hall burns some of it.</p>
+      <p className="lede">{c.account
+        ? 'The king of Vael is dead. By the old law the throne goes to whoever earns the seals of the Seven Wardens this season. Every house is a team you join for the season, and every game played in the halls is favour for your house.'
+        : 'The king of Vael is dead. By the old law the throne goes to whoever earns the seals of the Seven Wardens this season. Every house strikes its own coin, and every game played in a house\'s hall burns some of it.'}</p>
       <div className="next"><b style={{ color: '#ffd23f' }}>Next · </b>{next.text.split('**').map((t, i) => (i % 2 ? <b key={i} style={{ color: '#ffd23f' }}>{t}</b> : <span key={i}>{t}</span>))}</div>
       <h3>Open to you any time, whatever the story · click for the route</h3>
       <div className="anytime">{([
-        ['$', 'The Aldous Mint', 'buy and sell house coin', [PLACES.find((x) => x.id === 'mint')!.x, PLACES.find((x) => x.id === 'mint')!.z]],
+        ['$', 'The Aldous Mint', c.account ? 'test $CROWN, and your house for the season' : 'buy and sell house coin', [PLACES.find((x) => x.id === 'mint')!.x, PLACES.find((x) => x.id === 'mint')!.z]],
         ['H', 'The Marlowe Hippodrome', 'drive a chariot, or bet on the race', [STABLES[0], STABLES[1]]],
         ['L', 'Quillon’s Library', 'Liar’s Dice for a stake', [libDoor().out[0], libDoor().out[1]]],
         [HOUSES[mine].name[0], `Your hall at ${HOUSES[mine].seat}`, ROOMS.find((r) => r.house === mine)?.gameName ?? 'your house game', [doorOf(HOUSES[mine]).x, doorOf(HOUSES[mine]).z]],
@@ -484,7 +566,7 @@ function SealBook() {
       <h3>The halls · walk in at any keep's lit door</h3>
       <div className="halls">{ROOMS.map((r) => (
         <div key={r.house} className={r.house === mine ? 'mine' : ''} style={{ ['--c' as string]: HOUSES[r.house].colors[0] }}>
-          <b>{r.gameName}</b>{HOUSES[r.house].seat} · House {HOUSES[r.house].name}<br />{c.me ? <>Favour {fmt(favour(r.house))} · {c.me.halls_won.includes(r.house) ? 'won' : 'not won yet'}</> : <>Favour {ledger.favour[r.house] ?? 0}</>}
+          <b>{r.gameName}</b>{HOUSES[r.house].seat} · House {HOUSES[r.house].name}<br />{c.me ? <>House favour {fmt(houseFavour(r.house))} · {c.me.halls_won.includes(r.house) ? 'won' : 'not won yet'}</> : <>Favour {ledger.favour[r.house] ?? 0}</>}
         </div>
       ))}</div>
     </>

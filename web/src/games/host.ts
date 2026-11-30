@@ -1,17 +1,16 @@
 // The hall games: one per house (and Liar's Dice in the Library). This file runs a game's life:
 //   intro card (what it is, the keys, the entry) → play (the game owns the camera and the keys) → result card.
-// The entry is paid in the house's own coin and BURNED: if you hold none, the entry is bought on the house's curve
-// first. So every round played in a hall raises the price for that house's holders: play-to-burn, the memecoin
-// mechanic as gameplay. On gold the burn is the favour; a win counts for the seals. On the practice purse a win pays
-// from the house treasury.
+// On chain the entry is paid in $CROWN (85% to the season pot, 10% treasury, 5% burned) and counts as favour for the
+// house you joined; a win counts for the seals. On the practice purse the entry is the house's own coin, burned (bought
+// on its curve first if you hold none), and a win pays from the house treasury.
 import { useSyncExternalStore, type FC } from 'react';
 import { ledger, note, pay, playBurn } from '../realm/ledger.ts';
 import { emitPlay, hush, hushed, isAction, play, takePressed } from '../realm/play.ts';
 import { LIBRARY, hallHouse, roomOf, type GameId, type Room } from '../realm/rooms.ts';
-import { JUDGED, LIB_STAKE, enterHall, finishHall, hallSeed, held, library, type Library } from '../chain/game.ts';
+import { JUDGED, LIB_STAKE, enterHall, entryOf, finishHall, hallSeed, held, library, type Library } from '../chain/game.ts';
 import { hallPlay } from './seeded.ts';
 import { sting } from '../realm/sound.ts';
-import { onChain } from '../chain/near.ts';
+import { onChain } from '../chain/evm.ts';
 
 export interface Result {
   won: boolean;
@@ -101,7 +100,8 @@ export function beginRound() {
   hallPlay.seed = undefined;
   if (onChain()) {
     const lib = r.house === LIBRARY;
-    if (!lib && held(r.house) < def.entry) { session.error = `You need ${def.entry} $${hallHouse(r.house).coin} for the entry.`; emitPlay(); return; }
+    const cost = lib ? LIB_STAKE : entryOf(r.house, def.entry);
+    if (held(r.house) < cost) { session.error = `You need ${cost} $CROWN for the ${lib ? 'stake' : 'entry'}. Claim some at the Aldous Mint.`; emitPlay(); return; }
     session.busy = true; session.error = ''; emitPlay();
     enterHall(r.house, lib).then(async (id) => {
       // Your dice were rolled on chain in the staking block: read them back before sitting down.
@@ -109,7 +109,7 @@ export function beginRound() {
       // Cups and Signals are played from the seed the contract rolled, so it can replay the round and judge it.
       if (JUDGED.includes(r.house)) hallPlay.seed = await hallSeed(id);
       session.busy = false; session.chainRound = id;
-      note(lib ? `Staked ${LIB_STAKE} gold at ${def.name} in Quillon's Library.` : `Played ${def.name} in the hall of House ${hallHouse(r.house).name}: ${def.entry} $${hallHouse(r.house).coin} burned.`, lib ? undefined : r.house);
+      note(lib ? `Staked ${LIB_STAKE} $CROWN at ${def.name} in Quillon's Library, on chain.` : `Played ${def.name} in the hall of House ${hallHouse(r.house).name}: ${cost} $CROWN entry, on chain.`, lib ? undefined : r.house);
       session.phase = 'play'; session.round++;
       takePressed();
       emitPlay();
@@ -144,9 +144,9 @@ export function endRound(res: Result) {
   const g = Math.min(1, Math.max(0, res.grade ?? 0.5));
   session.payout = !res.won ? 0 : r.house === LIBRARY ? (session.staked === 0 ? gameDef(r.game)!.entry : session.staked) : Math.round((1 + 3 * g) * 10) / 10;
   if (session.live) {
-    // On gold the round is closed on chain. The chain can't see a hall game, so a win moves no money and no favour
-    // (the entry's burn already was the favour): it marks the hall won for the seals. The Library's bid was already
-    // settled by the contract, which paid what it paid.
+    // On chain the round is closed by the contract. In most halls it can't see the game, so a reported win moves no
+    // money and no favour (the entry already was the favour): it marks the hall won for the seals. In Cups and Signals
+    // it replays the moves and a win adds favour. The Library's bid was already settled by the contract.
     const round = session.chainRound;
     session.chainRound = undefined;
     session.payout = r.house === LIBRARY ? res.paid ?? 0 : 0;

@@ -2,27 +2,17 @@
 // a door when you step into or out of a hall, a page when a book opens, a click on any panel button, and the Mint
 // clerk's word on the market when you walk up to the counter (at most once every few minutes).
 import { play } from './play.ts';
-import { chain } from '../chain/near.ts';
 import { click, door, page } from './sound.ts';
 import { hasEvent, playVoice } from './vo.ts';
 import { bark } from './barks.ts';
-import { HOUSES } from './layout.ts';
 
 const CLERK: Record<string, string> = {
   'mint.calm': 'Fair prices today, my lord. Nobody’s rushing anything.',
-  'mint.dear': 'Everyone’s buying today. Coin’s dear, my lord. Mind what you pay.',
-  'mint.cheap': 'They’ve been selling all morning. Some coin’s going cheap.',
-  'mint.shut': 'A house has shut its doors, my lord. A run, they say. Buy in and you reopen it.',
 };
 let clerkAt = -1e9, lastClerk = '';
 
-/** What the clerk says, from the houses' markets on chain (or plain small talk off chain). */
+/** What the clerk says. The house markets are gone (one coin now, $CROWN), so it's plain small talk. */
 function clerkLine() {
-  const hs = chain.realm?.houses ?? [];
-  const f = hs.map((h) => h.market?.factor ?? 10_000);
-  if (hs.some((h) => h.market?.shut)) return 'mint.shut';
-  if (f.length && Math.max(...f) >= 11_500) return 'mint.dear';
-  if (f.length && Math.min(...f) <= 9_000) return 'mint.cheap';
   return 'mint.calm';
 }
 

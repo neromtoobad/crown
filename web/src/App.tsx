@@ -16,7 +16,7 @@ import { Loader } from './Loader.tsx';
 import { Rotate } from './Rotate.tsx';
 import { ledger } from './realm/ledger.ts';
 import { startChain } from './chain/ChainBar.tsx';
-import { useChain } from './chain/near.ts';
+import { useChain } from './chain/evm.ts';
 import { OFFLINE } from './realm/offline.ts';
 
 const DEMO_MARCH: MarchOrder = { id: 'demo', from: 1, to: 2, started: 0 };

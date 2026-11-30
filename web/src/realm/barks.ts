@@ -6,7 +6,7 @@ import { HOUSES } from './layout.ts';
 import { me, play } from './play.ts';
 import { story } from './missions.ts';
 import { voice } from './sound.ts';
-import { chain, units } from '../chain/near.ts';
+import { chain, units } from '../chain/evm.ts';
 import { crowd } from './collide.ts';
 
 export type BarkEvent = 'greet' | 'bumped' | 'dodged' | 'stare';
@@ -62,15 +62,13 @@ export const town = { lastWin: -1, lastWinAt: 0 };
 function news(seatHouse: number | undefined) {
   const hs = chain.realm?.houses;
   if (!hs?.length) return { leading: false };
-  const shut = hs.find((h) => h.market?.shut);
-  const dear = [...hs].sort((a, b) => (b.market?.factor ?? 0) - (a.market?.factor ?? 0))[0];
-  const cheap = [...hs].sort((a, b) => (a.market?.factor ?? 2e4) - (b.market?.factor ?? 2e4))[0];
+  // There are no house markets on chain any more (one coin, $CROWN), so no house is shut, dear or cheap.
   const lead = [...hs].sort((a, b) => units(b.favour) - units(a.favour))[0];
   const fresh = town.lastWin >= 0 && performance.now() / 1000 - town.lastWinAt < 15 * 60;
   return {
-    shut: shut ? HOUSES[shut.id].name : undefined,
-    dear: (dear?.market?.factor ?? 0) >= 11_500 && !dear.market?.shut ? HOUSES[dear.id].name : undefined,
-    cheap: (cheap?.market?.factor ?? 2e4) <= 9_000 && !cheap.market?.shut ? HOUSES[cheap.id].name : undefined,
+    shut: undefined as string | undefined,
+    dear: undefined as string | undefined,
+    cheap: undefined as string | undefined,
     leader: units(lead.favour) > 0 ? HOUSES[lead.id].name : undefined,
     leading: units(lead.favour) > 0 && lead.id === seatHouse,
     lastWin: fresh ? HOUSES[town.lastWin].name : undefined,

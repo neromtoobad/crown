@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { HOUSES, HIPPODROME, LANDMARKS } from './realm/layout.ts';
 import { riverDist } from './realm/heights.ts';
 import { fmt, lastPay, ledger } from './realm/ledger.ts';
-import { held } from './chain/game.ts';
-import { chain, onChain, useChain } from './chain/near.ts';
+import { held, myFavour } from './chain/game.ts';
+import { chain, onChain, useChain } from './chain/evm.ts';
 import { SEALS, abandon, current, nextHint, nextLine, story, timeLeft } from './realm/missions.ts';
 import { TOUCH, me, play, usePlay, press } from './realm/play.ts';
 import { MARKER } from './realm/Story.tsx';
@@ -204,7 +204,9 @@ export function Status() {
   return (
     <div className={`status ${show ? '' : 'quiet'}`} style={{ ['--c' as string]: h.colors[0] }}>
       <div className="money"><NearMark size={16} />{purse.toFixed(2)}{paid && <em>+{lastPay.amount}</em>}</div>
-      <div className="coinrow">{fmt(held(h.id))} ${h.coin}{onChain() && <small className="live"> · testnet</small>}</div>
+      <div className="coinrow">{onChain()
+        ? <>{chain.me?.house !== undefined ? `${fmt(myFavour(chain.me.house))} favour · House ${HOUSES[chain.me.house].name}` : 'No house yet'}<small className="live"> · $CROWN · testnet</small></>
+        : <>{fmt(held(h.id))} ${h.coin}</>}</div>
       <div className="crowns" title={`Renown ${story.saved.renown}`}>{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < crowns ? 'on' : ''}>♛</i>)}</div>
     </div>
   );
