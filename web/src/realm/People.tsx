@@ -12,6 +12,7 @@ import { beastLists, crowd as solidCrowd, driven, radiusOf } from './collide.ts'
 import { me, myWidth, play } from './play.ts';
 import { speakAs } from './barks.ts';
 import { Mover, useMoves } from './moves.ts';
+import { LOW } from './quality.ts';
 
 const UP = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
 /** Folk notice you: within a few strides they turn their head to follow you, sometimes say something as you pass,
@@ -83,11 +84,11 @@ function place(w: Walker, offsetBack = 0, lateral = 0) {
 }
 
 /** What folk on foot keep clear of: you, and every horse and chariot, standing or driven. Gathered once a frame. */
-interface Hazard { x: number; z: number; r: number; you?: boolean }
+export interface Hazard { x: number; z: number; r: number; you?: boolean }
 const hazards: Hazard[] = [];
 const you: Hazard = { x: 0, z: 0, r: 0.9, you: true };
 let hazardStamp = -1;
-function gather(stamp: number) {
+export function gather(stamp: number) {
   if (stamp === hazardStamp) return hazards;
   hazardStamp = stamp;
   hazards.length = 0;
@@ -197,7 +198,9 @@ function stride(w: Walker, hz: Hazard[], now: number, dt: number, reach: number,
 }
 
 /** How long someone a chariot knocked flat takes to fall, lie there, get up and give you a piece of their mind. */
-const DOWN_FOR = 12;
+export const DOWN_FOR = 12;
+/** Road folk further than this from the camera (either way) aren't drawn. */
+const FAR_OFF = LOW ? 260 : 380;
 /** Knock a walker flat (a chariot hit them at speed). False if they can't fall or are already down. */
 export function knockDown(p: { userData: object }, now: number) {
   const u = p.userData as { down?: number; canFall?: boolean; shouted?: boolean };
@@ -206,7 +209,7 @@ export function knockDown(p: { userData: object }, now: number) {
   speakAs('knocked', p as never);
   return true;
 }
-function fallen(w: Walker, m: Mover, t: number) {
+export function fallen(w: { obj: THREE.Object3D }, m: Mover, t: number) {
   const u = w.obj.userData as { shouted?: boolean };
   if (t < 3.6) m.play('knockDown', 0.12, true);                       // thrown down, then lying there
   else if (t < 8.8) m.play('getUp', 0.3, true, 0, 1.6);               // picking themselves up
@@ -325,6 +328,10 @@ export function Travellers({ url, count = 40, scale = 2.2, followable = false }:
     const now = clock.elapsedTime, hz = gather(now);
     for (const w of walkers.current) {
       const rate = stride(w, hz, now, dt, 4.2, 'road');
+      // Too far off to see: keep walking, but don't draw or pose them.
+      const far = Math.abs(w.obj.position.x - camera.position.x) > FAR_OFF || Math.abs(w.obj.position.z - camera.position.z) > FAR_OFF;
+      w.obj.visible = !far;
+      if (far) continue;
       // Only folk near you get the head-turn treatment (it costs a few matrix updates each).
       const close = (Math.abs(w.obj.position.x - me.x) < 14 && Math.abs(w.obj.position.z - me.z) < 14) || (w.obj.userData.look ?? 0) > 0.01;
       if (close) unturn(w.obj);

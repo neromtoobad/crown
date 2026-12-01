@@ -147,6 +147,8 @@ function layout() {
 // an effect only runs once everything in the realm's Suspense boundary has committed.
 let LAYOUT: ReturnType<typeof layout> | undefined;
 /** Where the wells are, once the market is laid out (pigeons gather there). */
+/** Stalls and wells, once the market is laid out (townsfolk work and gather there). */
+export const marketLayout = () => LAYOUT;
 export const wellSpots = () => LAYOUT?.P.well.map((p) => [p.x, p.z] as [number, number]);
 export function Market() {
   const [placed, setPlaced] = useState(LAYOUT);

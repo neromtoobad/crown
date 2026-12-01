@@ -146,6 +146,8 @@ function library(stone: G[], dome: G[]) {
 /** Where smoke rises: the ridge of one house in five (x, y, z, size). A few are big (forges, bakehouses) so a
  * town shows on the skyline before you can see it. Filled when the buildings are laid out. */
 export const CHIMNEYS: [number, number, number, number][] = [];
+/** Every cottage and townhouse, once the town is built: townsfolk live in them (their door is on the model's +z side). */
+export const HOMES: { x: number; z: number; ry: number; sx: number; sz: number }[] = [];
 
 export function Buildings({ fallen = [] as number[] }) {
   const { stone, roofs, gold, dome, slate, dark, poles, kit, nearFlags, nearBanners } = useMemo(() => {
@@ -178,6 +180,8 @@ export function Buildings({ fallen = [] as number[] }) {
     const [lx, lz] = LANDMARKS[3].pos;
     stone.push(cyl(3.2, 26, lx, ground(lx, lz) - 0.5, lz, 12));
     roofs.push(cone(4, 5, lx, ground(lx, lz) + 28, lz, 12));
+    HOMES.length = 0;
+    for (const p of [...kit.cottage, ...kit.townhouse]) HOMES.push({ x: p.x, z: p.z, ry: p.ry, sx: p.sx, sz: p.sz });
     CHIMNEYS.length = 0;
     [...kit.cottage, ...kit.townhouse].forEach((p, i) => {
       if (i % 5 !== 2) return;

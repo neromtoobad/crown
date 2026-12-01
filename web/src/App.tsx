@@ -1,6 +1,9 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Realm, type Focus } from './realm/Realm.tsx';
 import { March, Promenade, Travellers, type MarchOrder } from './realm/People.tsx';
+import { Lives } from './realm/Lives.tsx';
+/** ?nolives leaves the townsfolk out (to measure what they cost). */
+const NO_LIVES = new URLSearchParams(location.search).has('nolives');
 import { EnvViewer, Viewer } from './Viewer.tsx';
 import { Arena } from './realm/Race.tsx';
 import { RaceHud } from './RaceHud.tsx';
@@ -53,6 +56,7 @@ function Game() {
         <Suspense fallback={null}><Travellers url="/models/peasant-m.glb" count={LOW ? 9 : 22} followable /></Suspense>
         <Suspense fallback={null}><Travellers url="/models/peasant-f.glb" count={LOW ? 7 : 18} /></Suspense>
         <Suspense fallback={null}><Travellers url="/models/soldier.glb" count={LOW ? 3 : 8} /></Suspense>
+        {!NO_LIVES && <Suspense fallback={null}><Lives /></Suspense>}
         {HOUSES.map((h) => <Suspense key={h.id} fallback={null}><Promenade house={h.id} url={`/models/${h.lord}.glb`} /></Suspense>)}
         <Suspense fallback={null}><March url="/models/soldier.glb" order={DEMO_MARCH} ranks={LOW ? 4 : 8} /></Suspense>
         {ledger.marches.map((m) => <Suspense key={m.id} fallback={null}><March url="/models/soldier.glb" order={m} ranks={LOW ? 3 : 6} /></Suspense>)}
