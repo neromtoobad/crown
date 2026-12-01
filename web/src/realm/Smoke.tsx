@@ -4,6 +4,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { daylight } from './sky.ts';
 import { CHIMNEYS } from './Buildings.tsx';
 import { wind } from './wind.ts';
 
@@ -34,7 +35,7 @@ function puffTexture() {
 function smokeMaterial() {
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tPuff: { value: null } }]);
   uniforms.tPuff.value = puffTexture();
-  Object.assign(uniforms, { wTime: wind.time, wGust: wind.gust, wDir: wind.dir });
+  Object.assign(uniforms, { wTime: wind.time, wGust: wind.gust, wDir: wind.dir, uDay: daylight });
   return new THREE.ShaderMaterial({
     uniforms, fog: true, transparent: true, depthWrite: false,
     vertexShader: `
@@ -62,7 +63,7 @@ function smokeMaterial() {
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform sampler2D tPuff;
+      uniform sampler2D tPuff; uniform float uDay;
       varying vec2 vUv; varying float vAlpha; varying float vAge;
       #include <common>
       #include <fog_pars_fragment>
@@ -71,7 +72,7 @@ function smokeMaterial() {
         if (a < 0.004) discard;
         // Dark and warm as it leaves the fire, pale and cool as it thins.
         vec3 col = mix(vec3(0.30, 0.28, 0.27), vec3(0.62, 0.61, 0.60), smoothstep(0.0, 0.7, vAge));
-        gl_FragColor = vec4(col, a);
+        gl_FragColor = vec4(col * uDay, a); // it lights itself, so it dims with the day
         #include <fog_fragment>
       }`,
   });

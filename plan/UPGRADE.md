@@ -118,6 +118,18 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
     - Rook was racing toward Emberfall and led by 34 m mid-race before I reached the line, paying 75.
   - There were no errors. (`web/src/realm/jobs.ts`, `Jobs.tsx`, `Traffic.tsx`, `ride.ts`, `Player.tsx`, `missions.ts`, `StoryHud.tsx`, `Radar.tsx`)
 - **Day and night, and weather.** Lamps and windows light up at dusk, people go home, the Watch thins out. Rain and fog now and then.
+  - **Done on 1 Dec (live):** a day in Vael now passes in 24 minutes of play: a game minute is one second. You start at half past nine in the morning, and the clock only runs while you play. The map view keeps the old late-afternoon light.
+    - **The time on screen:** it shows under your purse, for example "Dusk · 8:10 pm · Rain".
+    - **The sun and moon:** the sun rises at half past five in the east, crosses the sky and sets at half past eight. Shadows follow it round. Dusk turns the light and the haze warm and pink, and the sky darkens. At night a blue moon casts the shadows, the stars come out and the haze turns deep blue. Chimney smoke dims with the light.
+    - **Lanterns and windows:** from dusk, lanterns on posts light up along the roads into every town and round the wells: 68 in all, 21 of them in Emberfall. Each has a soft glow and a warm pool of light on the ground. The window panes of about two houses in three glow orange (picked out from the grey squares in the walls' paint).
+    - **Townsfolk go home:** most townsfolk head home after dark and stay in. One in five stays out, and the guards keep their beat. In testing, 129 of 150 were out at 6:50 pm, 48 after two minutes of night, and 138 again the next morning. About two thirds of road travellers are off the roads at night.
+    - **The Watch thins out:** at night there is one fewer watchman and one fewer Watch chariot at each level. In the dark, rain or fog they can't see you from as far (up to a third less), so losing them is easier.
+    - **Weather:** every three to seven game hours the weather may change. It's mostly clear, sometimes rain, and fog mostly around dawn. Rain greys the sky, brings the haze in close, dims the sun and falls in streaks round you with a hiss. Fog closes everything down to about 140 m.
+    - **Sound at night:** the town's murmur, hammering and calls quieten, birds stop, and crickets come in out of town.
+    - **Halls:** they keep their own light.
+    - **Frame rate:** no measurable cost on High. Headless tests in Emberfall averaged about 23.5 fps with or without day and night. Real lights from the nearest lanterns cost about 5 fps, so only Ultra has them (three). Other quality levels use the painted pools of light.
+    - **Test flags:** `?hour=21` starts at that hour, `?stophour` stops the clock, `?weather=rain` (or `fog`, `clear`) fixes the weather, and `?noday` leaves it all out.
+    - **Files:** `web/src/realm/sky.ts`, `DayNight.tsx`, `Props.tsx`, `Sun.tsx`, `Smoke.tsx`, `Lives.tsx`, `People.tsx`, `Watch.tsx`, `ambience.ts`, `StoryHud.tsx`.
 - **More places to go in.** A tavern, a smithy and a shop in each town, not only the keeps.
 - **Driving that feels good.** The chariot leans, bounces, kicks up dust, and can crash and tip.
 - **Sound.** Town noise, hooves, shouts, and minstrels playing while you ride.

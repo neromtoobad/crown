@@ -207,6 +207,7 @@ button.item:hover:not(:disabled) { border-color: var(--gold); }
 .status.quiet { opacity: 0; transform: translateY(-6px); }
 .status .money { display: flex; align-items: center; gap: 8px; font: 700 34px/1 var(--display); color: #8fe6a8; letter-spacing: 0.02em; }
 .status .money em { font: 700 20px/1 var(--display); color: #b9ffcb; font-style: normal; animation: tickup 0.6s ease-out; }
+.status .when { font: italic 14px/1.2 var(--serif); color: #f3e6c8; opacity: 0.85; text-align: right; }
 @keyframes tickup { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 .status .coinrow { font: 600 17px/1.2 var(--serif); font-variant: small-caps; letter-spacing: 0.05em; color: #f6e7c4; }
 .status .crowns { display: flex; gap: 2px; font-size: 20px; color: rgba(255, 255, 255, 0.22); }

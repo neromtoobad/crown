@@ -15,13 +15,15 @@ import { DOWN_FOR, fallen, useCrowd, useSolid } from './People.tsx';
 import { speak, speakAs } from './barks.ts';
 import { story } from './missions.ts';
 import { LOSE_AFTER, caught, watch } from './watch.ts';
+import { sky } from './sky.ts';
 
 const FOOT = LOW ? 4 : 6, CARS = LOW ? 1 : 2;
-/** How many come at each level. */
-const footAt = (l: number) => Math.min(FOOT, l === 5 ? FOOT : l);
-const carsAt = (l: number) => Math.min(CARS, Math.max(0, l - 2));
-/** Within this far, they can see you. */
-const SIGHT = 60, CAR_SIGHT = 85;
+/** How many come at each level. At night the Watch is thinner on the ground: one fewer man, one fewer chariot. */
+const footAt = (l: number) => { const n = Math.min(FOOT, l === 5 ? FOOT : l); return sky.night > 0.5 && n > 1 ? n - 1 : n; };
+const carsAt = (l: number) => { const n = Math.min(CARS, Math.max(0, l - 2)); return sky.night > 0.5 && n > 1 ? n - 1 : n; };
+/** Within this far, they can see you (less far in the dark, the rain or the fog). */
+const seeing = () => 1 - 0.35 * Math.max(sky.night, sky.rain * 0.6, sky.fog);
+const SIGHT_DAY = 60, CAR_SIGHT_DAY = 85;
 const RUN = 10.5, CAR_TOP = 26;
 const CAR_BODY: [number, number][] = [[0, 2.3], [4, 2.1], [8, 1.7]];
 const COLOUR = '#26344a';
@@ -131,7 +133,7 @@ export function Watch() {
         if (t >= 0 && t < DOWN_FOR) { fallen(body, body.mover, t); body.mixer.update(dt); place(body.obj, m); return; }
         u.down = undefined;
       }
-      if (!m.leaving && d < SIGHT) seen = true;
+      if (!m.leaving && d < SIGHT_DAY * seeing()) seen = true;
       let speed = 0, goal = m.yaw;
       if (frozen) speed = 0;
       else if (m.leaving) { speed = 4; goal = Math.atan2(-dx, -dz); }
@@ -175,7 +177,7 @@ export function Watch() {
       }
       // Steer for you (or away, giving up); slow into the turns.
       const tx = me.x - (c.x + hx * 8), tz = me.z - (c.z + hz * 8), d = Math.hypot(tx, tz);
-      if (!c.leaving && d < CAR_SIGHT) seen = true;
+      if (!c.leaving && d < CAR_SIGHT_DAY * seeing()) seen = true;
       let goal = Math.atan2(tx, tz);
       if (c.leaving) goal = Math.atan2(-tx, -tz);
       let err = goal - c.yaw; err = Math.atan2(Math.sin(err), Math.cos(err));
@@ -229,7 +231,7 @@ export function Watch() {
       // The first sight of you: a shout.
       if (seen && now - st.halted > 14) {
         st.halted = now;
-        const near = st.men.findIndex((m) => m.on && !m.leaving && Math.hypot(m.x - me.x, m.z - me.z) < SIGHT);
+        const near = st.men.findIndex((m) => m.on && !m.leaving && Math.hypot(m.x - me.x, m.z - me.z) < SIGHT_DAY * seeing());
         if (near >= 0) speakAs('halt', men[near].obj as never); else speak('halt', 'soldier', { name: 'A Watch charioteer' });
       }
     }

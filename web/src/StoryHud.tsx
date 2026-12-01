@@ -17,6 +17,7 @@ import { voice } from './realm/sound.ts';
 import { NearMark } from './NearMark.tsx';
 import { bark } from './realm/barks.ts';
 import { jobLine, quitJob } from './realm/jobs.ts';
+import { clockText, partOfDay, sky } from './realm/sky.ts';
 
 /** "Buy some **$RAM** at the **Mint counter**" → the bold words in the marker's yellow. */
 function Rich({ text }: { text: string }) {
@@ -214,7 +215,9 @@ export function Status() {
   const crowns = Math.min(5, Math.floor(story.saved.renown / 2));
   // Show the purse when something in it changes, for a moment after you arrive, when you stand still a while,
   // and whenever you pause, trade or finish a mission. Otherwise the screen is the world's.
-  const sig = `${purse.toFixed(2)}|${held(h.id)}|${story.saved.renown}`, seen = useRef({ sig, at: Date.now(), still: Date.now() });
+  // The time of day and the weather; the purse shows itself for a moment when either turns.
+  const when = `${partOfDay()} · ${clockText()}${sky.weather === 'rain' ? ' · Rain' : sky.weather === 'fog' ? ' · Fog' : ''}`;
+  const sig = `${purse.toFixed(2)}|${held(h.id)}|${story.saved.renown}|${partOfDay()}|${sky.weather}`, seen = useRef({ sig, at: Date.now(), still: Date.now() });
   const now = Date.now();
   if (seen.current.sig !== sig) { seen.current.sig = sig; seen.current.at = now; }
   if (Math.abs(me.speed) > 0.3 || play.driving) seen.current.still = now;
@@ -225,6 +228,7 @@ export function Status() {
       <div className="coinrow">{onChain()
         ? <>House {h.name}<small className="live"> · $CROWN · testnet</small></>
         : <>House {h.name} · practice $CROWN</>}</div>
+      <div className="when">{when}</div>
       <div className="crowns" title={`Renown ${story.saved.renown}`}>{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < crowns ? 'on' : ''}>♛</i>)}</div>
     </div>
   );

@@ -93,7 +93,7 @@ function Giver({ g }: { g: JobGiver }) {
     }
     const m = markRef.current;
     if (m) {
-      m.visible = open && out && cd < MARK && d > 3;
+      m.visible = open && out && play.mode === 'play' && cd < MARK && d > 3;
       const s = Math.max(2, cd * 0.036);
       m.scale.setScalar(s);
       m.position.y = y + 6.4 + s * 0.4 + Math.sin(clock.elapsedTime * 2.6) * 0.25;

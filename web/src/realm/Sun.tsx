@@ -10,8 +10,15 @@ import { moodOf, roomOf } from './rooms.ts';
 
 export const SUN = new THREE.Vector3(-0.6, 0.42, 0.5).normalize();
 // The shadow cameras look down the sun's ray with world-up as their up: these are their sideways and upward axes.
-const RIGHT = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize();
-const UP = new THREE.Vector3().crossVectors(SUN, RIGHT).normalize();
+// They follow the sun as the day moves it (DayNight.tsx).
+const RIGHT = new THREE.Vector3(), UP = new THREE.Vector3(), axesFor = new THREE.Vector3();
+function axes() {
+  if (axesFor.equals(SUN)) return;
+  axesFor.copy(SUN);
+  RIGHT.crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize();
+  UP.crossVectors(SUN, RIGHT).normalize();
+}
+axes();
 const at = new THREE.Vector3(), fwd = new THREE.Vector3(), farAt = new THREE.Vector3(), farDrawn = new THREE.Vector3(1e9, 0, 0);
 
 /** Move a shadow box's centre onto its own texel grid, so shadow edges hold still while the box follows you. */
@@ -75,6 +82,7 @@ export function Sunlight() {
     const l = light.current;
     if (!l) return;
     const playing = play.mode === 'play', inside = play.inside >= 0, n = frame.current++;
+    axes();
     // Indoors the sun is what comes through the windows, in the hall's own colour (rooms.ts MOODS).
     if (lit.current !== play.inside) {
       lit.current = play.inside;

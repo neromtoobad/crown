@@ -16,6 +16,7 @@ import { CAPITAL, HOUSES, LANDMARKS, yardOf } from './layout.ts';
 import { dry, free, moveBody, radiusOf } from './collide.ts';
 import { DOWN_FOR, fallen, gather, notice, rest, unturn, useSolid } from './People.tsx';
 import { feel, held } from './react.ts';
+import { sky } from './sky.ts';
 import { me } from './play.ts';
 import { LOW } from './quality.ts';
 import { Mover, useMoves, type Move } from './moves.ts';
@@ -339,6 +340,11 @@ export function Lives() {
       l.d = Math.hypot(l.x - cx, l.z - cz);
       if (l.mode !== 'going') {
         if (now < l.until) continue;
+        // After dark most folk go home and stay in (a few night owls and the guards stay out).
+        if (sky.night > 0.5 && l.kind !== 'soldier' && l.id % 5 !== 0) {
+          if (l.k === 0) { l.until = now + 6 + Math.random() * 6; continue; }
+          l.k = l.route.length - 1;
+        }
         // Time to move on: out of the door (if in), off to the next place.
         l.k = (l.k + 1) % l.route.length;
         const to = l.route[l.k], nav = townOf(l.town).nav;

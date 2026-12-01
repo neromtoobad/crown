@@ -6,13 +6,14 @@ import * as THREE from 'three';
 import { CAPITAL, HOUSES } from './layout.ts';
 import { riverDist } from './heights.ts';
 import { liveAudio, noise, type Surface } from './sound.ts';
+import { sky } from './sky.ts';
 import { ground } from './heights.ts';
 import { walkY } from './bridges.ts';
 import { roadDist } from './layout.ts';
 import { groundAt } from './Terrain.tsx';
 import { gustAt } from './wind.ts';
 
-interface Beds { master: GainNode; wind: GainNode; windF: BiquadFilterNode; whistle: GainNode; town: GainNode; water: GainNode; rumble: GainNode; rumbleF: BiquadFilterNode }
+interface Beds { master: GainNode; rain: GainNode; crickets: GainNode; wind: GainNode; windF: BiquadFilterNode; whistle: GainNode; town: GainNode; water: GainNode; rumble: GainNode; rumbleF: BiquadFilterNode }
 let beds: Beds | undefined;
 let nextBird = 0, nextHammer = 0, nextVoice = 0;
 
@@ -50,7 +51,14 @@ function build(a: AudioContext): Beds {
   // Wheels: a deep rumble under the chariot.
   const rumble = gain(a, 0), rumbleF = filt(a, 'lowpass', 120, 1.2);
   loop(a, rumbleF, 0.35); rumbleF.connect(rumble).connect(master);
-  return { master, wind, windF, whistle, town, water, rumble, rumbleF };
+  // Rain: a bright hiss over a soft patter.
+  const rain = gain(a, 0), rf = filt(a, 'highpass', 1800, 0.5), rp = filt(a, 'bandpass', 600, 0.8);
+  loop(a, rf, 1); loop(a, rp, 0.7); rf.connect(rain); rp.connect(rain); rain.connect(master);
+  // Night: a field of crickets, a thin high trill swelling slowly.
+  const crickets = gain(a, 0), cf = filt(a, 'bandpass', 4300, 14), cg = gain(a, 0.5), trill = a.createOscillator(), td = gain(a, 0.5);
+  trill.frequency.value = 17; trill.connect(td).connect(cg.gain); trill.start();
+  loop(a, cf, 1); cf.connect(cg).connect(crickets).connect(master);
+  return { master, rain, crickets, wind, windF, whistle, town, water, rumble, rumbleF };
 }
 
 const ease = (p: AudioParam, v: number, a: AudioContext, tc = 0.7) => p.setTargetAtTime(v, a.currentTime, tc);
@@ -115,16 +123,18 @@ export function tickAmbience(t: number, x: number, z: number, carSpeed: number, 
   let inTown = 0;
   for (const tw of TOWNS) inTown = Math.max(inTown, Math.min(1, Math.max(0, (tw.r - Math.hypot(x - tw.x, z - tw.z)) / 35)));
   const nearWater = Math.min(1, Math.max(0, (45 - riverDist(x, z)) / 30));
-  ease(b.town.gain, playing ? inTown * 0.09 : 0, a, 0.9);
+  ease(b.town.gain, playing ? inTown * 0.09 * (1 - 0.75 * sky.night) : 0, a, 0.9);
+  ease(b.rain.gain, playing ? sky.rain * 0.16 : 0, a, 1.5);
+  ease(b.crickets.gain, playing ? sky.night * (1 - sky.rain) * (1 - inTown * 0.6) * 0.035 : 0, a, 2);
   ease(b.water.gain, playing ? nearWater * 0.06 : 0, a, 0.9);
   ease(b.rumble.gain, Math.min(1, carSpeed / 25) * 0.28, a, 0.15);
   ease(b.rumbleF.frequency, 90 + carSpeed * 6, a, 0.15);
   if (!playing) return;
   // One-shots, each on its own random clock.
   const now = a.currentTime;
-  if (now > nextBird) { nextBird = now + 3 + Math.random() * 9; if (inTown < 0.6) birdsong(a, b.master, 1 - inTown); }
-  if (now > nextHammer) { nextHammer = now + 4 + Math.random() * 8; if (inTown > 0.4) hammer(a, b.master, inTown * 0.8); }
-  if (now > nextVoice) { nextVoice = now + 2.5 + Math.random() * 6; if (inTown > 0.5) call(a, b.master, inTown); }
+  if (now > nextBird) { nextBird = now + 3 + Math.random() * 9; if (inTown < 0.6 && sky.night < 0.5 && sky.rain < 0.5) birdsong(a, b.master, 1 - inTown); }
+  if (now > nextHammer) { nextHammer = now + 4 + Math.random() * 8; if (inTown > 0.4 && sky.night < 0.5) hammer(a, b.master, inTown * 0.8); }
+  if (now > nextVoice) { nextVoice = now + 2.5 + Math.random() * 6; if (inTown > 0.5 && sky.night < 0.5) call(a, b.master, inTown); }
 }
 
 const gAt = { grass: 0, dirt: 0, col: new THREE.Color() };

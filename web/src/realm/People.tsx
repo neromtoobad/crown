@@ -12,6 +12,7 @@ import { beastLists, crowd as solidCrowd, driven, radiusOf } from './collide.ts'
 import { me, myWidth, play } from './play.ts';
 import { speakAs, winning } from './barks.ts';
 import { feel, grudge, held as busy, remember, type Feel } from './react.ts';
+import { sky } from './sky.ts';
 import { watch } from './watch.ts';
 import { Mover, useMoves } from './moves.ts';
 import { LOW } from './quality.ts';
@@ -359,18 +360,20 @@ export function Travellers({ url, count = 40, scale = 2.2, followable = false }:
       camera.lookAt(lookGoal);
     }
     const now = clock.elapsedTime, hz = gather(now);
-    for (const w of walkers.current) {
+    walkers.current.forEach((w, i) => {
+      // At night most road folk are home: off the road (and out of everyone's way) until morning.
+      if (w !== f && sky.night > 0.02 && (i * 0.618034) % 1 < sky.night * 0.65) { w.obj.visible = false; w.obj.position.set(1e5, -500, 1e5); return; }
       const rate = stride(w, hz, now, dt, 4.2, 'road');
       // Too far off to see: keep walking, but don't draw or pose them.
       const far = Math.abs(w.obj.position.x - camera.position.x) > FAR_OFF || Math.abs(w.obj.position.z - camera.position.z) > FAR_OFF;
       w.obj.visible = !far;
-      if (far) continue;
+      if (far) return;
       // Only folk near you get the head-turn treatment (it costs a few matrix updates each).
       const close = (Math.abs(w.obj.position.x - me.x) < 14 && Math.abs(w.obj.position.z - me.z) < 14) || (w.obj.userData.look ?? 0) > 0.01;
       if (close) unturn(w.obj);
       animate(w, rate, dt, now);
       if (close) { rest(w.obj); notice(w.obj, now, dt); }
-    }
+    });
   });
   useSolid(useMemo(() => crowd.map((c) => c.obj), [crowd]));
   return <group>{crowd.map((c, i) => <primitive key={i} object={c.obj} />)}</group>;

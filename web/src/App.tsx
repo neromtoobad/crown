@@ -5,9 +5,11 @@ import { Lives } from './realm/Lives.tsx';
 import { Traffic } from './realm/Traffic.tsx';
 import { Watch } from './realm/Watch.tsx';
 import { Jobs } from './realm/Jobs.tsx';
+import { DayNight } from './realm/DayNight.tsx';
 /** ?nolives leaves the townsfolk out (to measure what they cost). */
 const NO_LIVES = new URLSearchParams(location.search).has('nolives');
 const NO_TRAFFIC = new URLSearchParams(location.search).has('notraffic');
+const NO_DAY = new URLSearchParams(location.search).has('noday');
 import { EnvViewer, Viewer } from './Viewer.tsx';
 import { Arena } from './realm/Race.tsx';
 import { RaceHud } from './RaceHud.tsx';
@@ -69,6 +71,8 @@ function Game() {
         {ledger.marches.map((m) => <Suspense key={m.id} fallback={null}><March url="/models/soldier.glb" order={m} ranks={LOW ? 3 : 6} /></Suspense>)}
         </>}
         </Outdoors>
+        {/* Outside the Outdoors group: its lamp lights stay in the scene (dark) in the halls. */}
+        {ready && !NO_DAY && <DayNight />}
         {ready && <Suspense fallback={null}><PlayerWorld /></Suspense>}
         {ready && <Suspense fallback={null}><StoryWorld /></Suspense>}
       </Realm>
