@@ -177,7 +177,7 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
       - There's no splash in the rain, only less dust.
       - Right after a crash against a wall, the camera can be cramped up against it.
     - **Files:** `web/src/realm/Player.tsx`, `Dust.tsx`, `sound.ts`, `play.ts`, `ride.ts`.
-  - **Fixes from play-testing, done on 1 Dec (local, not live yet):**
+  - **Fixes from play-testing, done on 1 Dec (live):**
     - **Wheels sank into the road.** The road was drawn lifted above the ground it follows, but wheels, hooves and feet stand on the ground itself, so they all sank into the road. Now the road lies flat on the land, so they all stand on it. The ruts only rise above the ground, never dig into it.
       - Tested: wheels on a straight country road, parked and at a gallop, touch the road surface. Four stretches of road seen from above, on hills and flats, show no ground showing through.
     - **Black blades on the horses' hind legs.** The horse model is one piece, and the game splits it into body, legs, tail and head to move them. The backs of the hind legs were counted as tail, and some triangles were shared between a hind leg and the tail. When the tail lifted and the leg swung, those triangles stretched into dark blades. Now only the hair on the centre line counts as tail, and each triangle belongs to one part only. The tail also hangs a little shorter and trails out behind at a gallop.
