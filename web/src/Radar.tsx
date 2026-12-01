@@ -5,6 +5,7 @@ import { HIPPODROME, HOUSES, LANDMARKS, ROADS, SIZE, roadCurve } from './realm/l
 import { ground, landness } from './realm/heights.ts';
 import { ALL } from './realm/collide.ts';
 import { me, play, usePlay, emitPlay } from './realm/play.ts';
+import { has, shops } from './realm/shops.ts';
 import { GIVERS, current, walkIns, story, target } from './realm/missions.ts';
 import { PLACES, STABLES } from './realm/places.ts';
 import { route } from './realm/gps.ts';
@@ -57,7 +58,7 @@ function realmPicture() {
   return c;
 }
 
-interface Blip { x: number; z: number; kind: 'giver' | 'target' | 'seat' | 'place' | 'car' | 'waypoint'; label?: string; color?: string }
+interface Blip { x: number; z: number; kind: 'giver' | 'target' | 'seat' | 'place' | 'car' | 'waypoint'; label?: string; color?: string; near?: boolean }
 function blips(): Blip[] {
   const out: Blip[] = [];
   const open = new Set(walkIns().map((m) => m.giver.id));
@@ -68,6 +69,8 @@ function blips(): Blip[] {
   const icon: Record<string, string> = { mint: '$', library: 'L', council: '♛', rookery: 'R', gate: 'G', stables: 'H' };
   // The Hippodrome is open to everyone from the start, so its pin is gold, not the dark of the other places.
   for (const p of PLACES) if (icon[p.id]) out.push({ x: p.x, z: p.z, kind: 'place', label: icon[p.id], color: p.id === 'stables' ? '#e8b53a' : undefined });
+  // The tavern, smithy (forge) and shop in every town: on the radar only, the whole map would be too crowded.
+  for (const s of shops.list) out.push({ x: s.out[0], z: s.out[1], kind: 'place', label: s.kind === 'tavern' ? 'T' : s.kind === 'smithy' ? 'F' : 'S', near: true });
   if (!play.driving) out.push({ x: me.car.x, z: me.car.z, kind: 'car' });
   if (waypoint.at) out.push({ x: waypoint.at[0], z: waypoint.at[1], kind: 'waypoint' });
   const t = target();
@@ -119,7 +122,8 @@ export function Radar({ size = 210 }: { size?: number }) {
       last = t;
       const pic = realmPicture();
       // Units per pixel: tighter on foot, wider in a chariot (and wider still at speed).
-      const want = play.driving ? 1.9 + Math.min(1, Math.abs(me.car.v) / 30) * 0.8 : 1.0;
+      // A spyglass from a shop: half as far again.
+      const want = (play.driving ? 1.9 + Math.min(1, Math.abs(me.car.v) / 30) * 0.8 : 1.0) * (has('glass') ? 1.5 : 1);
       zoom.current += (want - zoom.current) * 0.08;
       const upp = zoom.current, a = me.camYaw;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -194,7 +198,7 @@ export function FullMap() {
       const line = gpsLine();
       if (line.length > 1) { g.strokeStyle = target() ? MARKER : '#c86bff'; g.lineWidth = 4 / S; g.beginPath(); line.forEach(([x, z], k) => (k ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke(); }
       g.restore();
-      for (const b of blips()) drawBlip(g, b, ox + b.x * S, oy + b.z * S, 1.15);
+      for (const b of blips()) if (!b.near) drawBlip(g, b, ox + b.x * S, oy + b.z * S, 1.15);
       // Names of the seats and landmarks.
       g.font = '600 12px Cinzel, Georgia, serif'; g.textAlign = 'center'; g.fillStyle = '#fff3d6'; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 3;
       for (const hh of HOUSES) { g.strokeText(hh.seat, ox + hh.pos[0] * S, oy + hh.pos[1] * S + 22); g.fillText(hh.seat, ox + hh.pos[0] * S, oy + hh.pos[1] * S + 22); }
@@ -225,6 +229,7 @@ export function FullMap() {
         <ul className="legend">
           <li><i className="sq" />Objective</li><li><i className="ltr">O</i>Mission giver</li><li><i className="ltr">!</i>Street work</li><li><i className="dia" />Your waypoint (click the map)</li>
           <li><i className="dot" />Your chariot</li><li><i className="pl">$</i>Mint · <b>R</b> Rookery · <b>L</b> Library</li><li><i className="pl race">H</i>Hippodrome: race or bet, any time</li>
+          <li><i className="pl">T</i>Tavern · <b>F</b> Smithy · <b>S</b> Shop, in every town (on the radar)</li>
         </ul>
         {hover && <p className="hover">{hover}</p>}
         <div className="actions">

@@ -14,9 +14,10 @@ import { addBox, addCircle } from './collide.ts';
 import { HOUSES } from './layout.ts';
 import { Props, type Place } from './Props.tsx';
 import { Embers, FireLight, Flames, type FlameSpot } from './fire.tsx';
-import { LIBRARY, MOODS, ROOMS, THRONE_ROOM, roomOf, type Room } from './rooms.ts';
+import { LIBRARY, MOODS, ROOMS, THRONE_ROOM, isShopRoom, roomOf, type Room } from './rooms.ts';
 import { ThroneRoomScene } from './ThroneRoom.tsx';
 import { LibraryScene } from './Library.tsx';
+import { ShopWorld } from './Shops.tsx';
 import { notice, rest, unturn, useCrowd, useSolid } from './People.tsx';
 import { Mover, useMoves, type Move } from './moves.ts';
 import { me, play, usePlay } from './play.ts';
@@ -109,6 +110,7 @@ export function HallWorld() {
   if (p.inside < 0) return null;
   if (p.inside === LIBRARY) return <Suspense fallback={null}><LibraryScene /></Suspense>;
   if (p.inside === THRONE_ROOM) return <Suspense fallback={null}><ThroneRoomScene /></Suspense>;
+  if (isShopRoom(p.inside)) return <ShopWorld />;
   return <Suspense fallback={null}><HallScene room={ROOMS[p.inside]} /></Suspense>;
 }
 
@@ -587,7 +589,7 @@ const FOLK_SPOTS = (r: Room): [number, number, number, number][] => [
 
 /** Figures standing in place, never frozen: each goes through its own moves (`does`), turning to look at you. A lord
  * turns to face you as you come up, bows, and talks while you stand before them. */
-export function Standing({ url, kind, name, theirs, spots, scale = 2.2, tint, does = IDLE }: { url: string; kind: string; name?: string; theirs?: string; spots: [number, number, number, number][]; scale?: number; tint?: string; does?: Move[] }) {
+export function Standing({ url, kind, name, theirs, spots, scale = 2.2, tint, does = IDLE, cheer }: { url: string; kind: string; name?: string; theirs?: string; spots: [number, number, number, number][]; scale?: number; tint?: string; does?: Move[]; cheer?: { at: number } }) {
   const people = useCrowd(url, spots.length, scale, 1, kind, name, theirs);
   const objs = useMemo(() => people.map((p) => p.obj), [people]);
   const clips = useMoves();
@@ -596,7 +598,7 @@ export function Standing({ url, kind, name, theirs, spots, scale = 2.2, tint, do
     const m = new Mover(mixer, obj, clips);
     const k = (i + Math.floor(Math.random() * does.length)) % does.length;
     m.play(does[k], 0, false, Math.random());
-    return { m, k, next: 4 + Math.random() * 8, bowed: false, face: 0 };
+    return { m, k, next: 4 + Math.random() * 8, bowed: false, face: 0, cheered: cheer?.at ?? 0 };
   }), [people, clips, does.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const room = roomOf(usePlay().inside);
   // A tint over their clothes (the Wardens and scribes), so a shared figure reads as someone in particular.
@@ -625,7 +627,11 @@ export function Standing({ url, kind, name, theirs, spots, scale = 2.2, tint, do
       const f = movers[i];
       if (!f) return;
       if (kind === 'lord') lordMoves(f, obj, spots[i][2], dt);
-      else if ((f.next -= dt) <= 0) {
+      else if (cheer && cheer.at > f.cheered) {
+        // Someone stood the room a round: everyone raises a cheer, a beat apart.
+        f.cheered = cheer.at; f.next = 3.5 + Math.random();
+        f.m.play('cheer', 0.25, false, Math.random() * 0.3);
+      } else if ((f.next -= dt) <= 0) {
         f.k = (f.k + 1) % does.length; f.next = 7 + Math.random() * 8;
         f.m.play(does[f.k], 0.6, false, Math.random() * 0.5);
       }

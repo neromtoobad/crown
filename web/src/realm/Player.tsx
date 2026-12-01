@@ -23,6 +23,7 @@ import { fitHips, useMoves } from './moves.ts';
 import { findPlace } from './places.ts';
 import { act } from './act.ts';
 import { RIDE_MAX, ride, takeable } from './ride.ts';
+import { has } from './shops.ts';
 import { crime } from './watch.ts';
 import { remember } from './react.ts';
 import { askJob, jobPrompt } from './jobs.ts';
@@ -241,7 +242,7 @@ function Player({ seat }: { seat: Seat }) {
         const [wx, wz] = nearestFree(bx, bz, 3.5, true, 'car');
         if (free(wx, wz, 3.5, true, 'car')) { c.x = wx; c.z = wz; c.yaw = me.yaw; c.v = 0; whinny(); }
       }
-      if (k === ' ' && play.driving && c.cool <= 0) { c.boost = stolen?.kind === 'cart' ? 1.2 : 1.6; c.cool = 3.2; shake.current = 0.5; crackWhip(); }
+      if (k === ' ' && play.driving && c.cool <= 0) { c.boost = stolen?.kind === 'cart' ? 1.2 : 1.6; c.cool = has('rims') ? 2.2 : 3.2; shake.current = 0.5; crackWhip(); }
     }
     const busy = play.paused || !!play.panel || play.racing || !!story.talk || mapOpen() || !!play.game;
     // Keys, or the touch stick (x right, y forward), as two axes.
@@ -253,7 +254,8 @@ function Player({ seat }: { seat: Seat }) {
     if (play.driving) {
       // The chariot: throttle, brake, steer. Space cracks the whip for a burst.
       c.boost = Math.max(0, c.boost - dt); c.cool = Math.max(0, c.cool - dt);
-      const top = stolen ? RIDE_MAX[stolen.kind] : CAR_MAX;
+      // New shoes from a smithy: your own chariot runs a tenth faster for a day.
+      const top = stolen ? RIDE_MAX[stolen.kind] : CAR_MAX * (has('shoes') ? 1.1 : 1);
       const max = top * (c.boost > 0 ? (stolen?.kind === 'cart' ? 1.3 : 1.45) : 1);
       const target = ay > 0.12 ? max * Math.min(1, ay * 1.15) : ay < -0.3 ? (stolen?.kind === 'cart' ? -4 : -7) : 0;
       const rate = target === 0 ? 9 : Math.sign(target - c.v) !== Math.sign(c.v) && c.v !== 0 ? 32 : 13;

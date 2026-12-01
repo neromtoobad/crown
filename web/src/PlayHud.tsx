@@ -15,6 +15,7 @@ import { Bark, AreaName, Card, Objective, Status, Talk, Tips, WatchHud } from '.
 import { Touch } from './Touch.tsx';
 import { TOUCH } from './realm/play.ts';
 import { GameHud } from './games/GameHud.tsx';
+import { ShopPanel } from './ShopPanel.tsx';
 import { Fade, RoadBar } from './StoryHud.tsx';
 import { LORDS, beatenHouse, nextHint, nextHouse, road, story } from './realm/missions.ts';
 import { doorOf, libDoor, roomOf } from './realm/rooms.ts';
@@ -179,7 +180,7 @@ const LORD_LINES: Record<number, string[]> = {
 function Panel({ prompt }: { prompt: Prompt }) {
   const close = () => openPanel(undefined);
   const mine = HOUSES[play.seat!.house];
-  const h = prompt.house !== undefined ? HOUSES[prompt.house] : mine;
+  const h = (prompt.house !== undefined && HOUSES[prompt.house]) || mine;
   return (
     <div className="scrim" onClick={close}>
       <div className={`panel ${prompt.panel === 'seals' ? 'book' : ''}`} style={{ ['--c' as string]: h.colors[0] }} onClick={(e) => e.stopPropagation()}>
@@ -190,6 +191,7 @@ function Panel({ prompt }: { prompt: Prompt }) {
         {prompt.panel === 'library' && <Library />}
         {prompt.panel === 'race' && <RacePanel onGo={close} />}
         {prompt.panel === 'seals' && <RoadBook />}
+        {(prompt.panel === 'tavern' || prompt.panel === 'smithy' || prompt.panel === 'shop') && <ShopPanel />}
       </div>
     </div>
   );

@@ -3,7 +3,8 @@
 import { HIPPODROME, HOUSES, LANDMARKS, yardOf } from './layout.ts';
 import { ARENA } from './race.ts';
 import { play, type Prompt, type Seat } from './play.ts';
-import { LIBRARY, LIB_ROOM, ROOMS, THRONE_HALL, THRONE_ROOM, THRONE_SEAT, doorOf, inRoom, libDoor, throneDoor } from './rooms.ts';
+import { LIBRARY, LIB_ROOM, ROOMS, SHOP, SHOP_ROOM, SMITHY, SMITHY_ROOM, TAVERN, TAVERN_ROOM, THRONE_HALL, THRONE_ROOM, THRONE_SEAT, doorOf, inRoom, isShopRoom, libDoor, throneDoor } from './rooms.ts';
+import { shopNear, shops } from './shops.ts';
 
 export interface Place extends Prompt { x: number; z: number; r: number }
 
@@ -64,6 +65,16 @@ export const ROOM_PLACES: Place[] = ROOMS.flatMap((r): Place[] => {
   );
 }
 
+// Inside the tavern, the smithy and the shop: the door, and the keeper (behind the bar, at the anvil, at the counter).
+for (const [r, i, panel] of [[TAVERN_ROOM, TAVERN, 'tavern'], [SMITHY_ROOM, SMITHY, 'smithy'], [SHOP_ROOM, SHOP, 'shop']] as const) {
+  const at = (lx: number, lz: number) => { const [x, z] = inRoom(r, lx, lz); return { x, z }; };
+  const keeper = panel === 'tavern' ? at(-1.2, -r.d / 2 + 6.6) : panel === 'smithy' ? at(2.4, -2.2) : at(0.6, -r.d / 2 + 7);
+  ROOM_PLACES.push(
+    { id: `leave-${panel}`, verb: 'Leave', what: `the ${panel}`, panel: 'leave', house: i, ...at(0, r.d / 2 - 0.8), r: 2.2 },
+    { id: `keeper-${panel}`, verb: 'Talk', what: `to the ${panel === 'tavern' ? 'keeper' : panel === 'smithy' ? 'smith' : 'shopkeeper'}`, panel, house: i, ...keeper, r: 2.8 },
+  );
+}
+
 /** The nearest thing you can do from (x, z), if any. A hall the story hasn't reached yet is barred: you can only knock. */
 export function findPlace(x: number, z: number, seat: Seat): Prompt | undefined {
   let best: Place | undefined, bd = Infinity;
@@ -71,6 +82,16 @@ export function findPlace(x: number, z: number, seat: Seat): Prompt | undefined 
     const d = Math.hypot(p.x - x, p.z - z);
     if (d < p.r && d < bd) { bd = d; best = p; }
   }
+  // The tavern, the smithy and the shop in every town (their doors are found once the towns are laid out).
+  if (play.inside < 0) {
+    const s = shopNear(x, z);
+    if (s && Math.hypot(s.out[0] - x, s.out[1] - z) < bd) return { id: `door-${s.kind}-${s.town}`, verb: 'Enter', what: `${s.name}, the ${s.kind}`, panel: 'shop-door' };
+  }
+  if (best && isShopRoom(play.inside) && shops.at && best.panel !== 'leave') {
+    const s = shops.at;
+    return { ...best, what: `to ${s.keeper}${s.kind === 'smithy' ? ', the smith' : ''}` };
+  }
+  if (best?.panel === 'leave' && isShopRoom(play.inside) && shops.at) return { ...best, what: shops.at.name };
   if (!best) return undefined;
   if (best.panel === 'enter' && best.house! < HOUSES.length && !gate.open(best.house!)) return { ...best, verb: 'Knock', what: `at the hall of House ${HOUSES[best.house!].name} (barred for now)` };
   if (best.panel === 'lord' && best.house === seat.house) return { ...best, verb: 'Talk', what: 'to your steward' };

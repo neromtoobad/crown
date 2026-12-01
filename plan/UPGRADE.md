@@ -131,6 +131,28 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
     - **Test flags:** `?hour=21` starts at that hour, `?stophour` stops the clock, `?weather=rain` (or `fog`, `clear`) fixes the weather, and `?noday` leaves it all out.
     - **Files:** `web/src/realm/sky.ts`, `DayNight.tsx`, `Props.tsx`, `Sun.tsx`, `Smoke.tsx`, `Lives.tsx`, `People.tsx`, `Watch.tsx`, `ambience.ts`, `StoryHud.tsx`.
 - **More places to go in.** A tavern, a smithy and a shop in each town, not only the keeps.
+  - **Done on 1 Dec (local, not live yet):** every town (Emberfall and the eight seats) now has a tavern, a smithy and a shop: 27 places, each with its own name and keeper. For example, The Grey Heron in Greywater is kept by Nell, and Fenn's Smithy is in Mirefort.
+    - **Finding them:** each is a real house a short walk from the town's well, with its front door on level ground. A painted sign hangs over the door (a tankard, an anvil, or a sack of coin, with the name under it), with a lamp beside it that lights at dusk and a gold ring on the step. They show on the radar as T, F and S.
+    - **Going in:** walk onto the ring and press E. Inside each is its own room:
+      - The tavern has low beams, a long bar with the keeper behind it, casks racked on the back wall, a hearth, a stair up to the beds, and six drinkers round the tables.
+      - The smithy has stone walls, the forge glowing under its hood with sparks rising, the anvil with a bar still hot on it, a quench trough, a grindstone, and tools and horseshoes on the walls.
+      - The shop has shelves of jars, rolls of cloth, sacks and boxes round three walls, and a counter with scales and a spyglass on it.
+      - The windows show the day, or the night once it falls.
+    - **Opening hours:** the smithy and the shop shut at nine at night and open at six. At the door after hours, the keeper says so and points you to the tavern, which never shuts.
+    - **What you can buy:** press E at the keeper. Everything is paid in practice $CROWN from the browser purse, never on chain.
+      - Tavern, a drink (3): the keeper tells you something true that's being said. It might be the next lord on your road, work going in another town, the Watch asking about you, racing at the Hippodrome, or the Watch seeing less at night.
+      - Tavern, a round for the room (15): everyone cheers, and if the Watch is after you, they lose you.
+      - Tavern, a bed till morning (20, from 6 pm): you sleep till seven, and the Watch forgets you.
+      - Smithy, new shoes (25): your chariot's top speed goes up by a tenth.
+      - Smithy, iron rims (30): the whip is ready again in 2 seconds instead of 3.
+      - Shop, a hooded cloak (30): the Watch has to come a third closer to spot you.
+      - Shop, a spyglass (35): the radar shows half as far again.
+      - Each item from the smithy and the shop lasts a day of play (24 minutes); a night's sleep uses up the hours skipped. The counter shows how long each has left.
+    - **Tested in the browser:** went into a tavern, smithy and shop in different towns, bought something in each and walked back out to the same door. The purse went 1,000 → 997 → 972 → 942. A round took the Watch from 3 to 0 and the drinkers cheered. A bed at 8:44 pm woke you at 7:00 am and took the skipped 10 hours off the horseshoes. All 27 doors are within a metre of the ground outside. There were no errors.
+    - **Frame rate:** about 22 fps in Emberfall with or without the new places (headless test, within the noise). Inside, all three rooms held 60 fps, the same as a lord's hall.
+    - **Not done:** what you buy is kept only until the page reloads, and the drinkers stand rather than sit.
+    - **Test flag:** `?noshops` leaves the signs and doors out.
+    - **Files:** `web/src/realm/shops.ts`, `Shops.tsx`, `rooms.ts`, `places.ts`, `act.ts`, `Hall.tsx`, `Player.tsx`, `Watch.tsx`; `web/src/App.tsx`, `ShopPanel.tsx`, `PlayHud.tsx`, `Radar.tsx`, `StoryHud.tsx`, `styles.css`.
 - **Driving that feels good.** The chariot leans, bounces, kicks up dust, and can crash and tip.
 - **Sound.** Town noise, hooves, shouts, and minstrels playing while you ride.
 

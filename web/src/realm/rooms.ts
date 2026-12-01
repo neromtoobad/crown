@@ -12,7 +12,7 @@ export const INDOOR_X = 1500;
 export const indoors = (x: number) => x > INDOOR_X;
 
 export type GameId = 'signals' | 'axes' | 'cups' | 'asp' | 'archery' | 'forge' | 'stones' | 'falcon' | 'dice';
-export type Hall = 'harbour' | 'feast' | 'cellar' | 'marsh' | 'lodge' | 'forge' | 'ice' | 'aerie' | 'library' | 'throne';
+export type Hall = 'harbour' | 'feast' | 'cellar' | 'marsh' | 'lodge' | 'forge' | 'ice' | 'aerie' | 'library' | 'throne' | 'tavern' | 'smithy' | 'shop';
 
 export interface Room {
   house: number;
@@ -61,6 +61,15 @@ export const THRONE_HALL: Room = {
   pitch: 'The empty seat every house in Vael is fighting for.', wall: '#8a8378', floor: 'flags', beam: '#2e2622', fire: '#ffb066',
   station: [0, 0], folk: [],
 };
+/** The eleventh to thirteenth: the tavern, the smithy and the shop. Every town has one of each (shops.ts); they share
+ * these three rooms, and the keeper and the sign change with the town you walked in from. */
+export const TAVERN = 10, SMITHY = 11, SHOP = 12;
+const small = (i: number, w: number, d: number, h: number, hall: Hall, wall: string, floor: Room['floor'], beam: string, fire: string): Room =>
+  ({ house: i, x: ROOM_X + i * ROOM_GAP, z: 0, w, d, h, hall, game: 'dice', gameName: '', pitch: '', wall, floor, beam, fire, station: [0, 0], folk: [] });
+export const TAVERN_ROOM = small(TAVERN, 24, 26, 7.2, 'tavern', '#cdbb9a', 'planks', '#3a2618', '#ffa24e');
+export const SMITHY_ROOM = small(SMITHY, 20, 22, 9, 'smithy', '#7a6e62', 'earth', '#2e241c', '#ff7a2a');
+export const SHOP_ROOM = small(SHOP, 18, 20, 7, 'shop', '#d4c4a4', 'planks', '#4a3220', '#ffc07a');
+export const isShopRoom = (i: number) => i >= TAVERN && i <= SHOP;
 /** The light and air of a hall, so no two feel alike: cold and blue under the ice, green and close in the marsh,
  * red and black at the forge. Read by the sky fill, the haze and the sun (Realm.tsx, Sun.tsx) and by the hall's fires,
  * windows and shafts (Hall.tsx). */
@@ -97,6 +106,12 @@ export const MOODS: Record<Hall, Mood> = {
   library: { fog: '#150f18', near: 45, far: 240, sky: '#7c6c8e', ground: '#20161e', fill: 0.14, fires: 1, sun: '#ffd8a8', sunPower: 3.0, day: '#fff5e0', shaft: '#ffd9a0' },
   // The throne hall: ash. Cold grey stone and one warm light on the empty seat.
   throne: { fog: '#121214', near: 50, far: 260, sky: '#888a94', ground: '#1c1a1a', fill: 0.15, fires: 0.9, sun: '#ffe2c0', sunPower: 3.1, day: '#eef0f4', shaft: '#f4e2c4' },
+  // The tavern: low and amber, smoke under the beams, the hearth and the lamps doing the work.
+  tavern: { fog: '#1c120a', near: 22, far: 120, sky: '#8a6a48', ground: '#2a1a0e', fill: 0.2, fires: 1, sun: '#ffd09a', sunPower: 2.2, day: '#f3e2c0', shaft: '#ffd9a0' },
+  // The smithy: dark, with the forge glowing red at the back.
+  smithy: { fog: '#160a05', near: 20, far: 110, sky: '#5e3a26', ground: '#26100a', fill: 0.12, fires: 1.2, sun: '#ffb47a', sunPower: 1.6, day: '#e8c09a', shaft: '#ffb070' },
+  // The shop: the brightest of the three, daylight on the shelves.
+  shop: { fog: '#1e1810', near: 26, far: 130, sky: '#a89474', ground: '#2e2416', fill: 0.32, fires: 0.8, sun: '#ffe2b8', sunPower: 2.6, day: '#f6ecd6', shaft: '#ffe6c0' },
 };
 
 /** Who a room belongs to, for its name and colours: a house, the Library or the throne hall. */
@@ -105,9 +120,10 @@ export const LIB_HOUSE = { id: LIBRARY, name: 'the Library', colors: ['#5b3f6e',
  * stair reaches 9.8 m in front of the dais centre; Throne.tsx THRONE_SIZE). */
 export const THRONE_SEAT = { scale: 1.2, z: -100 / 2 + 17, stair: -100 / 2 + 17 + 9.8 * 1.2 };
 export const THRONE_HOUSE = { id: THRONE_ROOM, name: 'the Ashen Throne', colors: ['#6a0f17', '#d4a849'] as [string, string], coin: 'gold', seat: 'Emberfall' };
-export const hallHouse = (i: number) => (i === LIBRARY ? LIB_HOUSE : i === THRONE_ROOM ? THRONE_HOUSE : HOUSES[i]);
-export const roomOf = (i: number) => (i === LIBRARY ? LIB_ROOM : i === THRONE_ROOM ? THRONE_HALL : ROOMS[i]);
-export const ALL_ROOMS = [...ROOMS, LIB_ROOM, THRONE_HALL];
+export const hallHouse = (i: number) => (i === LIBRARY ? LIB_HOUSE : i === THRONE_ROOM ? THRONE_HOUSE : HOUSES[i] ?? THRONE_HOUSE);
+const SMALL = [TAVERN_ROOM, SMITHY_ROOM, SHOP_ROOM];
+export const roomOf = (i: number) => (i === LIBRARY ? LIB_ROOM : i === THRONE_ROOM ? THRONE_HALL : isShopRoom(i) ? SMALL[i - TAVERN] : ROOMS[i]);
+export const ALL_ROOMS = [...ROOMS, LIB_ROOM, THRONE_HALL, ...SMALL];
 export const moodOf = (i: number) => MOODS[roomOf(i).hall];
 
 /** The throne hall's great door in Emberfall, in the middle of its south front (the hall stands at the capital's
@@ -138,6 +154,9 @@ export function doorOf(h: House): { x: number; z: number; face: number } {
 /** The black fade between outside and in. The HUD draws it; `at` is when it started. */
 export const fade = { at: -1e9, dur: 900 };
 
+/** Which town's tavern, smithy or shop you went into (shops.ts sets it, so this file needn't import that one). */
+export const smallDoor: { at?: { face: number; out: [number, number] } } = {};
+
 /** Walk through a keep's door. */
 export function enterRoom(h: number) {
   const r = roomOf(h);
@@ -145,7 +164,7 @@ export function enterRoom(h: number) {
   setTimeout(() => {
     play.inside = h;
     play.driving = false;
-    me.x = r.x; me.z = r.z + r.d / 2 - (h === LIBRARY ? 4.5 : 11); me.yaw = Math.PI; me.speed = 0;
+    me.x = r.x; me.z = r.z + r.d / 2 - (h === LIBRARY ? 4.5 : isShopRoom(h) ? 4.2 : 11); me.yaw = Math.PI; me.speed = 0;
     me.camYaw = 0; me.camPitch = 0.18; me.cut = true;
     emitPlay();
   }, fade.dur / 2);
@@ -154,11 +173,13 @@ export function enterRoom(h: number) {
 export function leaveRoom() {
   const h = play.inside;
   if (h < 0) return;
-  const d = h === LIBRARY ? libDoor() : h === THRONE_ROOM ? throneDoor() : doorOf(HOUSES[h]);
+  const sd = isShopRoom(h) ? smallDoor.at : undefined;
+  if (isShopRoom(h) && !sd) return;
+  const d = sd ? { x: sd.out[0], z: sd.out[1], face: sd.face } : h === LIBRARY ? libDoor() : h === THRONE_ROOM ? throneDoor() : doorOf(HOUSES[h]);
   fade.at = performance.now();
   setTimeout(() => {
     play.inside = -1;
-    const out = h === LIBRARY ? 6 : h === THRONE_ROOM ? 7 : 5;
+    const out = sd ? 0.5 : h === LIBRARY ? 6 : h === THRONE_ROOM ? 7 : 5;
     me.x = d.x + Math.sin(d.face) * out; me.z = d.z + Math.cos(d.face) * out; me.yaw = d.face; me.speed = 0;
     me.camYaw = d.face + Math.PI; me.camPitch = 0.22; me.cut = true;
     emitPlay();

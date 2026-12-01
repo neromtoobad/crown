@@ -5,6 +5,7 @@ import { Lives } from './realm/Lives.tsx';
 import { Traffic } from './realm/Traffic.tsx';
 import { Watch } from './realm/Watch.tsx';
 import { Jobs } from './realm/Jobs.tsx';
+import { ShopSigns } from './realm/Shops.tsx';
 import { DayNight } from './realm/DayNight.tsx';
 /** ?nolives leaves the townsfolk out (to measure what they cost). */
 const NO_LIVES = new URLSearchParams(location.search).has('nolives');
@@ -66,6 +67,7 @@ function Game() {
         {!NO_TRAFFIC && <Suspense fallback={null}><Traffic /></Suspense>}
         <Suspense fallback={null}><Watch /></Suspense>
         <Suspense fallback={null}><Jobs /></Suspense>
+        <Suspense fallback={null}><ShopSigns /></Suspense>
         {HOUSES.map((h) => <Suspense key={h.id} fallback={null}><Promenade house={h.id} url={`/models/${h.lord}.glb`} /></Suspense>)}
         <Suspense fallback={null}><March url="/models/soldier.glb" order={DEMO_MARCH} ranks={LOW ? 4 : 8} /></Suspense>
         {ledger.marches.map((m) => <Suspense key={m.id} fallback={null}><March url="/models/soldier.glb" order={m} ranks={LOW ? 3 : 6} /></Suspense>)}
