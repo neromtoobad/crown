@@ -22,6 +22,7 @@ import { knockDown } from './People.tsx';
 import { fitHips, useMoves } from './moves.ts';
 import { findPlace } from './places.ts';
 import { act } from './act.ts';
+import { RIDE_MAX, ride, takeable } from './ride.ts';
 
 
 
@@ -42,9 +43,11 @@ function side(p: { position: { x: number; z: number }; rotation?: { y: number } 
 }
 /** [distance ahead of the car, radius] for each round body of a chariot and its team. */
 const CAR_BODY: [number, number][] = [[0, 2.3], [4, 2.1], [8, 1.7]];
+/** A carter's cart: the bed (centred on the car point), the horse's body and its head. */
+const CART_BODY: [number, number][] = [[-2, 1.8], [1.6, 1.8], [5.6, 1.5], [8.2, 1.2]];
 const carBeasts: { x: number; z: number; r: number }[] = [];
 /** The same three bodies while you drive, for people on foot to keep clear of. */
-const drivenPool = CAR_BODY.map(([, r]) => ({ x: 0, z: 0, r }));
+const drivenPool = CART_BODY.map(([, r]) => ({ x: 0, z: 0, r }));
 
 const WALK = 5.5, RUN = 13, CAR_MAX = 30;
 const horseDummy = new THREE.Object3D();
@@ -187,7 +190,12 @@ function Player({ seat }: { seat: Seat }) {
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const now = clock.elapsedTime;
-    const c = me.car;
+    // What you drive: your own chariot, or a cart or chariot you took off the road (which you're standing in).
+    const own = me.car;
+    if (play.racing && ride.now?.on) { ride.now.on = false; play.driving = false; }
+    const stolen = ride.now?.on ? ride.now : undefined;
+    const c = stolen ?? own;
+    const body3 = stolen?.kind === 'cart' ? CART_BODY : CAR_BODY;
     // One-shot keys.
     const racingNow = play.racing && live.race.driver === seat.house;
     // A hall game owns the keys (and the camera) while it runs.
@@ -213,8 +221,13 @@ function Player({ seat }: { seat: Seat }) {
           [me.x, me.z] = nearestFree(r.x, r.z, 0.9, true);
           me.yaw = c.yaw; me.speed = 0;
           emitPlay();
+          if (ride.now) ride.now.on = false;
         } else if (nearCar()) {
-          play.driving = true; c.v = 0; emitPlay();
+          play.driving = true; own.v = 0; emitPlay();
+        } else if (play.prompt?.id === 'take') {
+          // Up onto a cart or chariot off the road: it's yours (its owner won't agree).
+          const t = takeable.find(me.x, me.z), r = t && takeable.take(t.veh, now);
+          if (r) { r.on = true; r.v = 0; ride.now = r; play.driving = true; emitPlay(); }
         } else if (play.prompt) act(play.prompt);
       }
       if (k === 'c' && !play.driving && play.inside < 0) {
@@ -224,7 +237,7 @@ function Player({ seat }: { seat: Seat }) {
         const [wx, wz] = nearestFree(bx, bz, 3.5, true, 'car');
         if (free(wx, wz, 3.5, true, 'car')) { c.x = wx; c.z = wz; c.yaw = me.yaw; c.v = 0; whinny(); }
       }
-      if (k === ' ' && play.driving && c.cool <= 0) { c.boost = 1.6; c.cool = 3.2; shake.current = 0.5; crackWhip(); }
+      if (k === ' ' && play.driving && c.cool <= 0) { c.boost = stolen?.kind === 'cart' ? 1.2 : 1.6; c.cool = 3.2; shake.current = 0.5; crackWhip(); }
     }
     const busy = play.paused || !!play.panel || play.racing || !!story.talk || mapOpen() || !!play.game;
     // Keys, or the touch stick (x right, y forward), as two axes.
@@ -236,8 +249,9 @@ function Player({ seat }: { seat: Seat }) {
     if (play.driving) {
       // The chariot: throttle, brake, steer. Space cracks the whip for a burst.
       c.boost = Math.max(0, c.boost - dt); c.cool = Math.max(0, c.cool - dt);
-      const max = CAR_MAX * (c.boost > 0 ? 1.45 : 1);
-      const target = ay > 0.12 ? max * Math.min(1, ay * 1.15) : ay < -0.3 ? -7 : 0;
+      const top = stolen ? RIDE_MAX[stolen.kind] : CAR_MAX;
+      const max = top * (c.boost > 0 ? (stolen?.kind === 'cart' ? 1.3 : 1.45) : 1);
+      const target = ay > 0.12 ? max * Math.min(1, ay * 1.15) : ay < -0.3 ? (stolen?.kind === 'cart' ? -4 : -7) : 0;
       const rate = target === 0 ? 9 : Math.sign(target - c.v) !== Math.sign(c.v) && c.v !== 0 ? 32 : 13;
       c.v += THREE.MathUtils.clamp(target - c.v, -rate * dt, rate * dt);
       const steer = -ax * 1.15 * THREE.MathUtils.clamp(0.4 + Math.abs(c.v) / 9, 0, 1) * (c.v < 0 ? -1 : 1) / (1 + Math.abs(c.v) / 45);
@@ -247,12 +261,12 @@ function Player({ seat }: { seat: Seat }) {
       // the corrections add up, so no part of the chariot goes through anything.
       const mx = hx * c.v * dt, mz = hz * c.v * dt;
       let fx = mx, fz = mz, hitAny = false;
-      for (const [off, rad] of CAR_BODY) {
+      for (const [off, rad] of body3) {
         const px = c.x + hx * off, pz = c.z + hz * off;
         // People are as solid as walls to it: they leap aside (below), and whoever can't brings the team up short.
         // Unless it is going at a fair lick: then they go down under the horses, and the team carries on.
-        let r = moveBody(px, pz, fx, fz, rad, true, 'car');
-        if (r.who && Math.abs(c.v) > 9 && knockDown(r.who, now)) { shake.current = Math.max(shake.current, 0.35); r = moveBody(px, pz, fx, fz, rad, true, 'car'); }
+        let r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car');
+        if (r.who && Math.abs(c.v) > 9 && knockDown(r.who, now)) { shake.current = Math.max(shake.current, 0.35); r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car'); }
         if (r.hit || r.who) { hitAny = true; fx = r.x - px; fz = r.z - pz; }
       }
       // Scraping along a wall keeps the speed you actually make along it; driving into one stops you.
@@ -264,7 +278,7 @@ function Player({ seat }: { seat: Seat }) {
       c.x += fx; c.z += fz;
       // People leap out of the way of a chariot coming at them.
       driven.length = 0;
-      CAR_BODY.forEach(([off], i) => { const b = drivenPool[i]; b.x = c.x + hx * off; b.z = c.z + hz * off; driven.push(b); });
+      body3.forEach(([off, rad], i) => { const b = drivenPool[i]; b.x = c.x + hx * off; b.z = c.z + hz * off; b.r = rad; driven.push(b); });
       // People leap out of the way of a chariot coming at them: everyone in its path, further ahead the faster it comes.
       if (Math.abs(c.v) > 0.5) {
         const fwd = c.v >= 0 ? 1 : -1, reach = 11 + Math.abs(c.v) * 0.9;
@@ -317,9 +331,10 @@ function Player({ seat }: { seat: Seat }) {
         // Up against a wall or a person you only make the ground you really cover: no running on the spot.
         if ((r.hit || r.who) && go > 1e-4 && dt > 0) me.speed = Math.min(me.speed, Math.max(1.2, got / dt));
       }
-      // An empty chariot rolls to a stop.
-      c.v *= Math.max(0, 1 - dt * 3);
     }
+    // An empty chariot rolls to a stop (and so does one you left for a cart).
+    if (c !== own || !play.driving) own.v *= Math.max(0, 1 - dt * 3);
+    if (ride.now && !ride.now.on) ride.now.v *= Math.max(0, 1 - dt * 3);
     play.speed = me.speed;
 
     // Your body.
@@ -354,6 +369,13 @@ function Player({ seat }: { seat: Seat }) {
       runnerWorld(live.race.runners[seat.house], rw);
       g.position.set(rw.x, rw.y + 0.85 * M, rw.z);
       body.obj.rotation.set(0, rw.yaw, 0);
+    } else if (stolen) {
+      // Standing in the car of a taken chariot, or up at the front of a cart's bed with the reins.
+      if (body.obj.parent !== g) g.add(body.obj);
+      const fwd = stolen.kind === 'cart' ? 1.2 : 0, up = stolen.kind === 'cart' ? 0.7 * M : 0.85 * M;
+      const bx = c.x + Math.sin(c.yaw) * fwd, bz = c.z + Math.cos(c.yaw) * fwd;
+      g.position.set(bx, walkY(c.x, c.z) + up, bz);
+      body.obj.rotation.set(0, c.yaw, 0); lean.roll = lean.pitch = 0;
     } else if (play.driving && seatSlot.current) {
       if (body.obj.parent !== seatSlot.current) seatSlot.current.add(body.obj);
       body.obj.position.set(0, 0, 0); body.obj.rotation.set(0, 0, 0); lean.roll = lean.pitch = 0;
@@ -371,42 +393,46 @@ function Player({ seat }: { seat: Seat }) {
 
     // A parked or called chariot is solid to walk into: the car and both horses (never while you drive it).
     {
-      const hx = Math.sin(c.yaw), hz = Math.cos(c.yaw);
+      const hx = Math.sin(own.yaw), hz = Math.cos(own.yaw);
       carBeasts.length = 0;
-      if (!play.driving && !play.racing) for (const [off, rad] of CAR_BODY) carBeasts.push({ x: c.x + hx * off, z: c.z + hz * off, r: rad * 0.85 });
+      if ((!play.driving || stolen) && !play.racing) for (const [off, rad] of CAR_BODY) carBeasts.push({ x: own.x + hx * off, z: own.z + hz * off, r: rad * 0.85 });
       setBeasts('car', carBeasts);
     }
     // The chariot and its horses.
     const cg = car.current!;
-    cg.position.set(c.x, walkY(c.x + Math.sin(c.yaw) * 3, c.z + Math.cos(c.yaw) * 3), c.z);
-    cg.rotation.y = c.yaw;
+    cg.position.set(own.x, walkY(own.x + Math.sin(own.yaw) * 3, own.z + Math.cos(own.yaw) * 3), own.z);
+    cg.rotation.y = own.yaw;
     cg.visible = !play.racing && play.inside < 0;
-    const cs = Math.abs(c.v);
-    const g0 = c.gait;
+    const cs = Math.abs(c.v), os = Math.abs(own.v);
+    // Hooves under whatever you drive; the taken one's legs are drawn by the traffic.
+    if (stolen) { const s0 = stolen.gait; stolen.gait += dt * horseGait(cs).rate; if (cs > 1 && Math.floor(stolen.gait * 4) !== Math.floor(s0 * 4)) hoof(1); }
+    const g0 = own.gait;
     // Standing, walking, trotting or galloping, by speed (the shader moves the legs, head and tail for each).
-    const hg = horseGait(cs);
-    c.gait += dt * hg.rate;
+    const hg = horseGait(os);
+    own.gait += dt * hg.rate;
     // Four beats a stride (two horses, a beat each pair of legs).
-    if (cs > 1 && Math.floor(c.gait * 4) !== Math.floor(g0 * 4)) hoof(play.driving ? 1 : 0.5);
+    if (os > 1 && Math.floor(own.gait * 4) !== Math.floor(g0 * 4)) hoof(play.driving && !stolen ? 1 : 0.5);
     const strideAmt = hg.stride;
-    const bob = horseBob(hg.g, c.gait);
+    const bob = horseBob(hg.g, own.gait);
     const o = horseDummy;
     for (const j of [0, 1]) {
       o.position.set((j ? 0.5 : -0.5) * M, 0.836 * HORSE_SCALE + bob, 4.1 * M);
       o.rotation.set(Math.sin(c.gait * Math.PI * 2) * 0.04 * strideAmt, 0, 0);
       o.scale.setScalar(HORSE_SCALE); o.updateMatrix();
       horses.current!.setMatrixAt(j, o.matrix);
-      kit.cycle.setX(j, c.gait + j * (hg.g < 1 ? 1.7 : 0.06)); kit.stride.setX(j, strideAmt); kit.gaits.setX(j, hg.g);
+      kit.cycle.setX(j, own.gait + j * (hg.g < 1 ? 1.7 : 0.06)); kit.stride.setX(j, strideAmt); kit.gaits.setX(j, hg.g);
     }
     horses.current!.instanceMatrix.needsUpdate = true; kit.cycle.needsUpdate = true; kit.stride.needsUpdate = true; kit.gaits.needsUpdate = true;
-    for (const w of wheels) if (w.current) w.current.rotation.x += (c.v * dt) / (0.75 * M);
+    for (const w of wheels) if (w.current) w.current.rotation.x += (own.v * dt) / (0.75 * M);
 
     // What can you do here?
     if (++promptTick.current % 6 === 0) {
       const near = !play.driving && play.inside < 0 && nearCar();
-      const p = play.driving ? { id: 'car-out', verb: 'Step down', what: 'from your chariot' }
+      const take = !play.driving && !near && play.inside < 0 ? takeable.find(me.x, me.z) : undefined;
+      const p = play.driving ? { id: 'car-out', verb: 'Step down', what: stolen ? `from ${stolen.name}` : 'from your chariot' }
         : near ? { id: 'car-in', verb: 'Ride', what: `your chariot of House ${house.name}` }
-          : findPlace(me.x, me.z, seat);
+          : take ? { id: 'take', verb: 'Take', what: take.what }
+            : findPlace(me.x, me.z, seat);
       if (p?.id !== play.prompt?.id) { play.prompt = p; emitPlay(); }
     }
 
@@ -435,7 +461,7 @@ function Player({ seat }: { seat: Seat }) {
       let d = me.yaw + Math.PI - me.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       me.camYaw += d * Math.min(1, dt * (TOUCH ? 1.7 : 0.9) * Math.max(TOUCH ? 0.6 : 0, me.speed / RUN));
     }
-    const spd = driving ? Math.min(1, cs / CAR_MAX) : Math.min(1, me.speed / RUN);
+    const spd = driving ? Math.min(1, cs / (stolen ? RIDE_MAX[stolen.kind] : CAR_MAX)) : Math.min(1, me.speed / RUN);
     // Targets for this frame. Distance and FOV are geared to pitch: look up and the camera comes in and widens.
     const gear = THREE.MathUtils.lerp(0.72, 1.18, THREE.MathUtils.smoothstep(me.camPitch, -0.05, 1.1));
     const worm = Math.max(0, 0.2 - me.camPitch) * 30;

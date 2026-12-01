@@ -8,7 +8,7 @@ import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { walkY } from './bridges.ts';
 import { HOUSES, ROADS, roadCurve } from './layout.ts';
-import { beastLists, crowd, driven, radiusOf, setBeasts } from './collide.ts';
+import { beastLists, crowd, driven, moveBody, radiusOf, setBeasts } from './collide.ts';
 import { me, play } from './play.ts';
 import { LOW } from './quality.ts';
 import { M } from './race.ts';
@@ -17,6 +17,7 @@ import { surfaced } from './materials.ts';
 import { kitUrl } from './kit.ts';
 import { DOWN_FOR, fallen, useCrowd, useSolid } from './People.tsx';
 import { speakAs } from './barks.ts';
+import { ride, takeable, type Ride } from './ride.ts';
 
 type Kind = 'cart' | 'chariot' | 'patrol' | 'flock';
 const COUNT: Record<Kind, number> = LOW ? { cart: 5, chariot: 2, patrol: 1, flock: 1 } : { cart: 12, chariot: 4, patrol: 3, flock: 3 };
@@ -39,7 +40,11 @@ interface Veh {
   road: number; curve: THREE.CatmullRomCurve3; len: number; t: number; dir: 1 | -1;
   cruise: number; v: number; cycle: number;
   held: number; waited: number; shouted: number; resting: number;
-  x: number; z: number; yaw: number; far: boolean;
+  x: number; z: number; yaw: number; far: boolean; spin: number;
+  /** Taken off the road by you: where its front is now (it follows `ride.now`, not the road). */
+  free?: { x: number; z: number; yaw: number };
+  /** Its owner, on foot since you took it: shouting, running for the town, then standing there fuming. */
+  taken?: { x: number; z: number; yaw: number; mode: 'shout' | 'run' | 'stand'; at: number; tx: number; tz: number };
   sheep?: { ox: number; oz: number; x: number; z: number; yaw: number; cycle: number; graze: number; seed: number }[];
 }
 
@@ -49,11 +54,22 @@ const pa = new THREE.Vector3(), ta = new THREE.Vector3();
 /** A point `back` units behind the front of a vehicle, `lat` to its right; writes `spot`. */
 const spot = { x: 0, z: 0, yaw: 0 };
 function along(v: Veh, back: number, lat: number) {
+  if (v.free) {
+    // Off the road: a straight line back from its front, the same lanes across it.
+    const f = v.free, sx = Math.sin(f.yaw), sz = Math.cos(f.yaw), l = lat - LANE;
+    spot.x = f.x - sx * back - sz * l; spot.z = f.z - sz * back + sx * l; spot.yaw = f.yaw;
+    return spot;
+  }
   const d = THREE.MathUtils.clamp(v.t - back * v.dir, 0, v.len), u = d / v.len;
   v.curve.getPointAt(u, pa); v.curve.getTangentAt(u, ta).multiplyScalar(v.dir);
   spot.x = pa.x - ta.z * lat; spot.z = pa.z + ta.x * lat; spot.yaw = Math.atan2(ta.x, ta.z);
   return spot;
 }
+
+/** How far behind its front a taken vehicle's car is (the point you drive it by): a cart's bed, a chariot's car. */
+const CAR_BACK = { cart: 7.6, chariot: 1.4 + 4.1 * M };
+/** Every road sampled every few units, for putting a taken vehicle back on the nearest one. */
+const SAMPLES = CURVES.map((c, ri) => Array.from({ length: Math.ceil(LENS[ri] / 4) + 1 }, (_, k) => { const u = Math.min(1, (k * 4) / LENS[ri]); const p = c.getPointAt(u); return { u, x: p.x, z: p.z }; }));
 
 function rng(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
 
@@ -70,7 +86,7 @@ function makeTraffic(): Veh[] {
       const v: Veh = {
         kind, i, house, road, curve: CURVES[road], len, dir, t: END + rnd() * (len - 2 * END),
         cruise: CRUISE[kind][0] + rnd() * (CRUISE[kind][1] - CRUISE[kind][0]), v: 0, cycle: rnd() * 10,
-        held: 0, waited: 0, shouted: -99, resting: 0, x: 0, z: 0, yaw: 0, far: true,
+        held: 0, waited: 0, shouted: -99, resting: 0, x: 0, z: 0, yaw: 0, far: true, spin: 0,
       };
       if (kind === 'flock') v.sheep = Array.from({ length: SHEEP }, (_, k) => ({ ox: (rnd() - 0.5) * 3, oz: 2 + k * 1.3 + rnd(), x: 0, z: 0, yaw: 0, cycle: rnd(), graze: 0, seed: rnd() * 100 }));
       out.push(v);
@@ -164,7 +180,7 @@ export function Traffic() {
   const farmers = useCrowd('/models/peasant-f.glb', flocks.length, 2.2, 1, 'woman', 'a shepherdess');
   const people = useMemo(() => [...carters, ...drivers, ...guards, ...farmers], [carters, drivers, guards, farmers]);
   const own = useMemo(() => new Set(people.map((p) => p.obj)), [people]);
-  useSolid(useMemo(() => [...carters, ...guards, ...farmers].map((c) => c.obj), [carters, guards, farmers]));
+  useSolid(useMemo(() => people.map((c) => c.obj), [people]));
   useEffect(() => {
     // House colours on the patrols and charioteers.
     const tint = (o: THREE.Object3D, house: number) => {
@@ -229,6 +245,58 @@ export function Traffic() {
   }, [flocks.length]);
 
   const crewOf = (v: Veh) => (v.kind === 'cart' ? [carters[v.i]] : v.kind === 'chariot' ? [drivers[v.i]] : v.kind === 'patrol' ? guards.slice(v.i * 4, v.i * 4 + 4) : [farmers[v.i]]);
+  const ownerOf = (v: Veh) => (v.kind === 'cart' ? carters[v.i] : drivers[v.i]);
+  /** Back onto the nearest road, facing the way it was left, with its owner aboard again (only done out of sight). */
+  const release = (idx: number) => {
+    const v = vehs[idx], f = v.free;
+    if (f) {
+      let best = Infinity, ri = v.road, u = 0;
+      SAMPLES.forEach((list, k) => { for (const p of list) { const d = (p.x - f.x) ** 2 + (p.z - f.z) ** 2; if (d < best) { best = d; ri = k; u = p.u; } } });
+      const tan = CURVES[ri].getTangentAt(u);
+      v.road = ri; v.curve = CURVES[ri]; v.len = LENS[ri];
+      v.dir = tan.x * Math.sin(f.yaw) + tan.z * Math.cos(f.yaw) >= 0 ? 1 : -1;
+      v.t = THREE.MathUtils.clamp(u * v.len, END, v.len - END);
+    }
+    v.free = undefined; v.taken = undefined; v.v = 0; v.resting = 3;
+    const ow = ownerOf(v);
+    ow.obj.userData.canFall = v.kind === 'cart'; ow.obj.userData.down = undefined;
+    if (ride.now?.veh === idx) ride.now = undefined;
+  };
+  useEffect(() => {
+    takeable.find = (x, z) => {
+      let best: { veh: number; what: string } | undefined, bd = 5.2;
+      vehs.forEach((v, idx) => {
+        if ((v.kind !== 'cart' && v.kind !== 'chariot') || v.far || (ride.now?.on && ride.now.veh === idx)) return;
+        // Nearest point on the line from its front to its tail.
+        const sx = Math.sin(v.yaw), sz = Math.cos(v.yaw), len = CAR_BACK[v.kind] + 2.5;
+        const a = THREE.MathUtils.clamp((v.x - x) * sx + (v.z - z) * sz, 0, len);
+        const d = Math.hypot(v.x - sx * a - x, v.z - sz * a - z);
+        if (d < bd) { bd = d; best = { veh: idx, what: v.kind === 'cart' ? 'the carter’s cart' : `House ${HOUSES[v.house].name}’s chariot` }; }
+      });
+      return best;
+    };
+    takeable.take = (idx, now) => {
+      const v = vehs[idx];
+      if (v.kind !== 'cart' && v.kind !== 'chariot') return undefined;
+      if (ride.now?.veh === idx) return ride.now;
+      if (ride.now) release(ride.now.veh);
+      const c = { ...along(v, CAR_BACK[v.kind], LANE) };
+      const head = along(v, 0, LANE);
+      v.free = { x: head.x, z: head.z, yaw: head.yaw };
+      // The owner is left in the road: off the box (a charioteer jumps down beside his car), shouting.
+      const ow = ownerOf(v), sx = Math.sin(c.yaw), sz = Math.cos(c.yaw);
+      const [ox, oz] = v.kind === 'chariot' ? [c.x - sz * 3.2, c.z + sx * 3.2] : [ow.obj.position.x, ow.obj.position.z];
+      // Then off to the nearer town along the road, for the guards.
+      const nearStart = v.t < v.len / 2, tp = v.curve.getPointAt(nearStart ? END / v.len : 1 - END / v.len);
+      v.taken = { x: ox, z: oz, yaw: Math.atan2(c.x - ox, c.z - oz), mode: 'shout', at: now, tx: tp.x, tz: tp.z };
+      ow.obj.userData.canFall = true;
+      ow.obj.position.set(ox, walkY(ox, oz), oz);
+      speakAs('robbed', ow.obj as never);
+      const r: Ride = { veh: idx, kind: v.kind, house: v.house, name: v.kind === 'cart' ? 'the carter’s cart' : `House ${HOUSES[v.house].name}’s chariot`, x: c.x, z: c.z, yaw: c.yaw, v: 0, boost: 0, cool: 0, gait: v.cycle, on: true };
+      return r;
+    };
+    return () => { takeable.find = () => undefined; takeable.take = () => undefined; };
+  });
   const o = useMemo(() => new THREE.Object3D(), []);
   const solid = useRef<{ x: number; z: number; r: number; veh: boolean }[]>([]);
   if (import.meta.env.DEV) Object.assign(window, { __traffic: vehs });
@@ -244,14 +312,24 @@ export function Traffic() {
     const out = solid.current; out.length = 0;
     let nh = 0;
 
-    for (const v of vehs) {
+    vehs.forEach((v, idx) => {
+      // ---- taken by you: it goes where you drive it, and back to the road once you're well away from it
+      const r = ride.now?.veh === idx ? ride.now : undefined;
+      if (v.free && !r) release(idx);
+      if (r) {
+        const ahead = CAR_BACK[v.kind as 'cart' | 'chariot'];
+        v.free = { x: r.x + Math.sin(r.yaw) * ahead, z: r.z + Math.cos(r.yaw) * ahead, yaw: r.yaw };
+        if (!r.on && Math.hypot(r.x - cx, r.z - cz) > 110 && Math.hypot(r.x - me.x, r.z - me.z) > 110) { release(idx); return; }
+      }
       // ---- moving on
       const head = along(v, 0, LANE);
       v.x = head.x; v.z = head.z; v.yaw = head.yaw;
       v.far = Math.abs(v.x - cx) > FAR || Math.abs(v.z - cz) > FAR;
       const tx = Math.sin(v.yaw), tz = Math.cos(v.yaw);
       let go = 1, blockedByYou = false;
-      if (v.resting > 0) {
+      if (r) {
+        go = 0; v.v = Math.abs(r.v);
+      } else if (v.resting > 0) {
         // Waiting at the end of its road; turns for home once nobody near is watching.
         v.resting -= dt; go = 0;
         if (v.resting <= 0 && Math.hypot(me.x - v.x, me.z - v.z) < 70) v.resting = 2;
@@ -259,7 +337,7 @@ export function Traffic() {
       } else {
         // Queue behind slower traffic on the same side.
         for (const w of vehs) {
-          if (w === v || w.road !== v.road || w.dir !== v.dir) continue;
+          if (w === v || w.free || w.road !== v.road || w.dir !== v.dir) continue;
           const gap = (w.t - v.t) * v.dir - LENGTH[w.kind];
           if (gap > -2 && gap < 14) go = Math.min(go, THREE.MathUtils.clamp((gap - 3) / 9, 0, 1));
         }
@@ -288,7 +366,7 @@ export function Traffic() {
         if ((play.driving || play.racing) && driven.some((b) => blocks(b.x, b.z, b.r))) { go = 0; blockedByYou = true; }
       }
       // Its carter, shepherdess or a patrolman knocked flat: it waits for them.
-      if (crewOf(v).some((c) => c.obj.userData.down !== undefined)) go = 0;
+      if (!r && crewOf(v).some((c) => c.obj.userData.down !== undefined)) go = 0;
       // Held up by you: after a moment, they let you know.
       v.held = blockedByYou ? v.held + dt : Math.max(0, v.held - dt * 0.5);
       if (v.held > 1.8 && now - v.shouted > 9) {
@@ -296,9 +374,14 @@ export function Traffic() {
         const who = v.kind === 'cart' ? carters[v.i] : v.kind === 'chariot' ? drivers[v.i] : v.kind === 'patrol' ? guards[v.i * 4] : farmers[v.i];
         speakAs(v.kind === 'flock' ? 'flock' : 'blocked', who.obj as never);
       }
-      v.v += THREE.MathUtils.clamp(v.cruise * go - v.v, -dt * 6, dt * (v.kind === 'chariot' ? 3 : 1.5));
-      v.t += v.v * v.dir * dt;
-      if (v.resting <= 0 && (v.t > v.len - END || v.t < END)) { v.resting = 8 + Math.random() * 14; v.v = 0; }
+      if (!r) {
+        v.v += THREE.MathUtils.clamp(v.cruise * go - v.v, -dt * 6, dt * (v.kind === 'chariot' ? 3 : 1.5));
+        v.t += v.v * v.dir * dt;
+        if (v.resting <= 0 && (v.t > v.len - END || v.t < END)) { v.resting = 8 + Math.random() * 14; v.v = 0; }
+      }
+      v.spin += (r ? r.v : v.v) * dt;
+      // While you drive it, you are what's solid (Player's `driven`), not it.
+      const solidFrom = out.length;
 
       // ---- drawing (and what's solid)
       const hg = horseGait(v.v);
@@ -323,8 +406,8 @@ export function Traffic() {
           o.position.set(sx + Math.cos(cs.yaw) * (j ? 0.5 : -0.5) * M, ly, sz - Math.sin(cs.yaw) * (j ? 0.5 : -0.5) * M); o.rotation.set(0, cs.yaw + j * 0.4, 0);
           o.scale.setScalar(v.far || k % 2 === 0 ? 0 : 1); o.updateMatrix(); cartIm.crate.setMatrixAt(k * 2 + j, o.matrix);
         }
-        const cp = along(v, 1.2, LANE + 2.3);
-        walkFigure(carters[k], cp.x, cp.z, cp.yaw, v.v, dt, v.far, now);
+        if (v.taken) ownerFigure(v, carters[k], dt, now);
+        else { const cp = along(v, 1.2, LANE + 2.3); walkFigure(carters[k], cp.x, cp.z, cp.yaw, v.v, dt, v.far, now); }
       } else if (v.kind === 'chariot') {
         const k = v.i;
         for (const j of [0, 1]) {
@@ -341,12 +424,13 @@ export function Traffic() {
         for (const j of [0, 1]) {
           const side = (j ? WHEEL_X : -WHEEL_X) * M;
           o.position.set(cs.x + Math.cos(cs.yaw) * side, gy + 0.75 * M, cs.z - Math.sin(cs.yaw) * side);
-          o.rotation.set(v.t * v.dir / (0.75 * M), cs.yaw, 0, 'YXZ'); o.scale.setScalar(v.far ? 0 : 1); o.updateMatrix();
+          o.rotation.set(v.spin / (0.75 * M), cs.yaw, 0, 'YXZ'); o.scale.setScalar(v.far ? 0 : 1); o.updateMatrix();
           chariotIm.wheel.setMatrixAt(k * 2 + j, o.matrix);
         }
         const d = drivers[k];
-        d.obj.visible = !v.far;
-        if (!v.far) {
+        if (v.taken) ownerFigure(v, d, dt, now);
+        else d.obj.visible = !v.far;
+        if (!v.far && !v.taken) {
           d.obj.position.set(cs.x, gy + 0.85 * M, cs.z); d.obj.rotation.y = cs.yaw;
           d.mover.play('idle', 0.5); d.mixer.update(dt);
         }
@@ -374,7 +458,8 @@ export function Traffic() {
           out.push({ x: s.x, z: s.z, r: 0.7, veh: true });
         });
       }
-    }
+      if (r?.on) out.length = solidFrom;
+    });
     setBeasts('traffic', out);
     horse.im.instanceMatrix.needsUpdate = true; horse.cycle.needsUpdate = true; horse.stride.needsUpdate = true; horse.gait.needsUpdate = true;
     for (const im of [cartIm.cart, cartIm.hay, cartIm.crate, chariotIm.wood, chariotIm.paint, chariotIm.wheel, sheepIm.im]) im.instanceMatrix.needsUpdate = true;
@@ -391,6 +476,36 @@ export function Traffic() {
       {people.map((p, i) => <primitive key={i} object={p.obj} />)}
     </group>
   );
+}
+
+/** The owner of a cart or chariot you took: a moment shaking a fist at you, then off at a run for the town and its
+ * guards, then standing about where they got to. */
+function ownerFigure(v: Veh, c: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; mover: import('./moves.ts').Mover }, dt: number, now: number) {
+  const t = v.taken!, u = c.obj.userData as { down?: number };
+  c.obj.visible = Math.hypot(t.x - cam.x, t.z - cam.z) < FIG_FAR;
+  if (u.down !== undefined) {
+    const k = now - u.down;
+    if (k >= 0 && k < DOWN_FOR) { fallen(c, c.mover, k); c.mixer.update(dt); return; }
+    u.down = undefined;
+  }
+  if (t.mode === 'shout') {
+    c.mover.play('angry', 0.2);
+    if (now - t.at > 2.4) { t.mode = 'run'; t.at = now; }
+  } else if (t.mode === 'run') {
+    const dx = t.tx - t.x, dz = t.tz - t.z, d = Math.hypot(dx, dz);
+    if (d < 5 || now - t.at > 45) t.mode = 'stand';
+    else {
+      const step = Math.min(d, 8.5 * dt), m = moveBody(t.x, t.z, (dx / d) * step, (dz / d) * step, 0.7);
+      t.x = m.x; t.z = m.z;
+      let dy = Math.atan2(dx, dz) - t.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); t.yaw += dy * Math.min(1, dt * 8);
+      c.mover.play('run', 0.25);
+      // Calls out again on the way.
+      if (now - t.at > 4 && now - t.at - dt <= 4) speakAs('robbed', c.obj as never);
+    }
+  } else c.mover.play('idle', 0.4);
+  c.obj.position.set(t.x, walkY(t.x, t.z), t.z);
+  c.obj.rotation.y = t.yaw;
+  c.mixer.update(dt);
 }
 
 /** Someone walking with the traffic: placed, facing the way, walking at its pace or standing about. */
