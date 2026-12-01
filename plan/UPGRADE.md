@@ -131,7 +131,7 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
     - **Test flags:** `?hour=21` starts at that hour, `?stophour` stops the clock, `?weather=rain` (or `fog`, `clear`) fixes the weather, and `?noday` leaves it all out.
     - **Files:** `web/src/realm/sky.ts`, `DayNight.tsx`, `Props.tsx`, `Sun.tsx`, `Smoke.tsx`, `Lives.tsx`, `People.tsx`, `Watch.tsx`, `ambience.ts`, `StoryHud.tsx`.
 - **More places to go in.** A tavern, a smithy and a shop in each town, not only the keeps.
-  - **Done on 1 Dec (local, not live yet):** every town (Emberfall and the eight seats) now has a tavern, a smithy and a shop: 27 places, each with its own name and keeper. For example, The Grey Heron in Greywater is kept by Nell, and Fenn's Smithy is in Mirefort.
+  - **Done on 1 Dec (live):** every town (Emberfall and the eight seats) now has a tavern, a smithy and a shop: 27 places, each with its own name and keeper. For example, The Grey Heron in Greywater is kept by Nell, and Fenn's Smithy is in Mirefort.
     - **Finding them:** each is a real house a short walk from the town's well, with its front door on level ground. A painted sign hangs over the door (a tankard, an anvil, or a sack of coin, with the name under it), with a lamp beside it that lights at dusk and a gold ring on the step. They show on the radar as T, F and S.
     - **Going in:** walk onto the ring and press E. Inside each is its own room:
       - The tavern has low beams, a long bar with the keeper behind it, casks racked on the back wall, a hearth, a stair up to the beds, and six drinkers round the tables.
