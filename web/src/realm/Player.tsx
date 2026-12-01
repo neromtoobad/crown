@@ -15,7 +15,9 @@ import { raceKey } from './drive.ts';
 import { emitPlay, keys, me, openPanel, pause, play, stick, takePressed, usePlay, type Seat, hushed, isAction, TOUCH, myWidth } from './play.ts';
 import { nextLine, story } from './missions.ts';
 import { mapOpen, openMap } from '../Radar.tsx';
-import { crackWhip, hoof, step, whinny } from './sound.ts';
+import { crackWhip, creak, hoof, smash, step, thud, whinny, type Surface } from './sound.ts';
+import { Dust, kick, soil } from './Dust.tsx';
+import { sky } from './sky.ts';
 import { surfaceAt } from './ambience.ts';
 import { speakAs } from './barks.ts';
 import { knockDown } from './People.tsx';
@@ -54,6 +56,16 @@ const carBeasts: { x: number; z: number; r: number }[] = [];
 const drivenPool = CART_BODY.map(([, r]) => ({ x: 0, z: 0, r }));
 
 const WALK = 5.5, RUN = 13, CAR_MAX = 30;
+/** How the chariot handles. G: gravity on the wheels (units/s²). LIFT/TIP: the sideways pull (speed × turn rate)
+ * at which the inside wheel comes up, and past which it goes over if you hold the turn TIP_T seconds. CRASH: speed
+ * lost in one blow against a wall that throws you out. LIE/UP: how long you lie there, and getting up. */
+const G = 34, LIFT = 19, TIP = 22.5, TIP_T = 0.7, CRASH = 16, LIE = 1.5, UP = 2.2;
+/** How rough each ground is under a wheel (the height of its ruts and tussocks), and how well the wheels grip it. */
+const RUTS: Record<Surface, number> = { dirt: 0.05, grass: 0.075, stone: 0.012 };
+const GRIP: Record<Surface, number> = { dirt: 9, grass: 6.5, stone: 8 };
+const rut = (x: number, z: number) => Math.sin(x * 1.9 + z * 0.7) * Math.sin(z * 2.2 - x * 0.5) * 0.6 + Math.sin(x * 4.3 + z * 3.9) * 0.4;
+/** Down with a bounce: for the car landing on its side. */
+const bounceOut = (t: number) => (t < 0.7 ? (t / 0.7) ** 2 : 1 - Math.sin(((t - 0.7) / 0.3) * Math.PI) * 0.08);
 const horseDummy = new THREE.Object3D();
 const LIMBS = ['LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftFoot', 'RightFoot'];
 
@@ -96,8 +108,9 @@ function useBody(url: string) {
     // Standing and running are moves of their own, blended with the walk by speed (see the frame loop).
     const hipsY = byName('Hips')?.position.y ?? 96.787;
     const own = (n: string) => { const c = clips.get(n); if (!c) return undefined; const a = mixer.clipAction(fitHips(c, hipsY)); a.play(); a.setEffectiveWeight(0); return a; };
-    const idle = own('idle'), run = own('run');
-    return { obj, mixer, action, idle, run, bones, neutral, limbs, spine: byName('Spine01') ?? byName('Spine'), hips: byName('Hips') };
+    const idle = own('idle'), run = own('run'), down = own('knockDown'), up = own('getUp');
+    for (const a of [down, up]) if (a) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    return { obj, mixer, action, idle, run, down, up, bones, neutral, limbs, spine: byName('Spine01') ?? byName('Spine'), hips: byName('Hips') };
   }, [gltf, clips]);
 }
 
@@ -167,6 +180,18 @@ function Player({ seat }: { seat: Seat }) {
   const goalCam = useMemo(() => new THREE.Vector3(), []);
   const promptTick = useRef(0);
   const lean = useMemo(() => ({ roll: 0, pitch: 0, lastSpeed: 0 }), []);
+  // The chariot on its wheels: each wheel's height and rise (A on the car's left, B its right) and the ground under
+  // it last frame; the car's sway on its straps (height, lean, pitch), the inside wheel riding up, how long you've
+  // held a turn it can't take, and whether it lies on its side (righting: when you started pulling it up). Also
+  // whether you've just been thrown out, and the dust still owed.
+  const feel = useMemo(() => ({
+    yA: NaN, vA: 0, gA: 0, yB: NaN, vB: 0, gB: 0, air: false,
+    sy: NaN, svy: 0, roll: 0, rollV: 0, pitch: 0, pitchV: 0, lift: 0, tipT: 0, lastYaw: 0, lastV: 0, creakAt: 0, lat: 0,
+    tip: undefined as undefined | { at: number; side: number; righting?: number },
+    thrown: undefined as undefined | { at: number; up?: boolean },
+    dust: 0, dust2: 0, wallAt: -9, wallV: 0, why: '',
+  }), []);
+  const carBody = useRef<THREE.Group>(null);
   // Eased so nothing snaps: how wide the limbs swing, the ground under your feet, and the ground the camera stands on.
   const anim = useMemo(() => ({ amp: 0, y: NaN, camY: NaN }), []);
   const camDist = useRef(me.camDist);
@@ -188,8 +213,9 @@ function Player({ seat }: { seat: Seat }) {
     [me.x, me.z] = nearestFree(c.x + hz * 4.5, c.z - hx * 4.5, 1.2);
     me.camYaw = me.yaw + Math.PI - 0.5;
     camera.position.set(me.x, walkY(me.x, me.z) + 8, me.z + 14);
+    if (import.meta.env.DEV) Object.assign(window, { __feel: feel });
     return () => { play.driving = false; driven.length = 0; };
-  }, [camera]);
+  }, [camera, feel]);
 
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
@@ -214,6 +240,7 @@ function Player({ seat }: { seat: Seat }) {
       if (k === 'escape' && play.panel) { openPanel(undefined); continue; }
       if ((k === 'escape' || k === 'p') && !play.panel) { pause(!play.paused); continue; }
       if (play.paused) continue;
+      if (feel.thrown) continue;
       if (play.racing) { raceKey(k); continue; }
       if (play.panel) continue;
       if (k === 'e') {
@@ -227,7 +254,9 @@ function Player({ seat }: { seat: Seat }) {
           emitPlay();
           if (ride.now) ride.now.on = false;
         } else if (nearCar()) {
-          play.driving = true; own.v = 0; emitPlay();
+          // On its side: put your shoulder to it and pull it upright first.
+          if (feel.tip) { if (feel.tip.righting === undefined) { feel.tip.righting = now; thud(0.7); } continue; }
+          play.driving = true; own.v = 0; own.lat = 0; emitPlay();
         } else if (play.prompt?.id === 'take') {
           // Up onto a cart or chariot off the road: it's yours (its owner won't agree).
           const t = takeable.find(me.x, me.z), r = t && takeable.take(t.veh, now);
@@ -240,11 +269,32 @@ function Player({ seat }: { seat: Seat }) {
         // Far enough back that the horses' heads stop short of you, and never on top of anyone.
         const bx = me.x - Math.sin(me.yaw) * 11.5, bz = me.z - Math.cos(me.yaw) * 11.5;
         const [wx, wz] = nearestFree(bx, bz, 3.5, true, 'car');
-        if (free(wx, wz, 3.5, true, 'car')) { c.x = wx; c.z = wz; c.yaw = me.yaw; c.v = 0; whinny(); }
+        if (free(wx, wz, 3.5, true, 'car')) { c.x = wx; c.z = wz; c.yaw = me.yaw; c.v = 0; c.lat = 0; feel.tip = undefined; feel.yA = NaN; whinny(); }
       }
       if (k === ' ' && play.driving && c.cool <= 0) { c.boost = stolen?.kind === 'cart' ? 1.2 : 1.6; c.cool = has('rims') ? 2.2 : 3.2; shake.current = 0.5; crackWhip(); }
     }
-    const busy = play.paused || !!play.panel || play.racing || !!story.talk || mapOpen() || !!play.game;
+    const busy = play.paused || !!play.panel || play.racing || !!story.talk || mapOpen() || !!play.game || !!feel.thrown;
+    // What the ground under the chariot is: how rough, how well it grips, how much dust it gives.
+    const surf = surfaceAt(own.x, own.z);
+    /** Over you go: thrown out onto the road. A taken cart or chariot just stops; your own lies on its side. */
+    const wreck = (front: boolean, side: number) => {
+      const hx = Math.sin(c.yaw), hz = Math.cos(c.yaw), sx = Math.cos(c.yaw), sz = -Math.sin(c.yaw);
+      play.driving = false;
+      if (stolen) stolen.on = false; else feel.tip = { at: now, side };
+      c.v = 0; c.lat = 0; c.boost = 0; feel.tipT = 0; feel.lift = 0;
+      // Thrown clear: over the front and to one side, or out over the low side as it goes.
+      const out = front ? (Math.random() < 0.5 ? -1 : 1) : -side;
+      const dx = hx * (front ? 5 : 1.5) + sx * out * (front ? 3.5 : 5), dz = hz * (front ? 5 : 1.5) + sz * out * (front ? 3.5 : 5);
+      const r = moveBody(c.x, c.z, dx, dz, 0.9, true, 'car');
+      [me.x, me.z] = nearestFree(r.x, r.z, 0.9, true);
+      me.yaw = Math.atan2(dx, dz); me.speed = 0;
+      feel.thrown = { at: now };
+      body.down?.reset().play(); body.up?.stop();
+      shake.current = 1; smash(); setTimeout(whinny, 350);
+      const y = walkY(c.x, c.z);
+      for (let i = 0; i < 40; i++) { const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 6; kick(c.x + Math.cos(a) * 1.5, y + 0.5 + Math.random(), c.z + Math.sin(a) * 1.5, Math.cos(a) * s, 1 + Math.random() * 2.5, Math.sin(a) * s, surf === 'stone' ? 'dirt' : surf, true); }
+      emitPlay();
+    };
     // Keys, or the touch stick (x right, y forward), as two axes.
     const k = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0);
     const useStick = stick.active && Math.hypot(stick.x, stick.y) > 0.01;
@@ -261,12 +311,19 @@ function Player({ seat }: { seat: Seat }) {
       const rate = target === 0 ? 9 : Math.sign(target - c.v) !== Math.sign(c.v) && c.v !== 0 ? 32 : 13;
       c.v += THREE.MathUtils.clamp(target - c.v, -rate * dt, rate * dt);
       const steer = -ax * 1.15 * THREE.MathUtils.clamp(0.4 + Math.abs(c.v) / 9, 0, 1) * (c.v < 0 ? -1 : 1) / (1 + Math.abs(c.v) / 45);
+      // The way you were going carries on a little after you turn: the wheels slide, then grip (less on grass and
+      // in the wet). What's left of the speed is split between going ahead and sliding sideways.
+      const h0x = Math.sin(c.yaw), h0z = Math.cos(c.yaw), lat0 = c.lat ?? 0;
+      const wx0 = h0x * c.v + h0z * lat0, wz0 = h0z * c.v - h0x * lat0;
       c.yaw += steer * dt;
-      const hx = Math.sin(c.yaw), hz = Math.cos(c.yaw);
+      const hx = Math.sin(c.yaw), hz = Math.cos(c.yaw), sx = hz, sz = -hx;
+      const sGround = stolen ? surfaceAt(c.x, c.z) : surf;
+      c.v = wx0 * hx + wz0 * hz;
+      c.lat = (wx0 * sx + wz0 * sz) * Math.exp(-dt * GRIP[sGround] * (1 - 0.35 * sky.rain));
       // The team is three round bodies: the car, the horses' shoulders and their heads. Each is pushed out of walls;
       // the corrections add up, so no part of the chariot goes through anything.
-      const mx = hx * c.v * dt, mz = hz * c.v * dt;
-      let fx = mx, fz = mz, hitAny = false;
+      const mx = (hx * c.v + sx * c.lat) * dt, mz = (hz * c.v + sz * c.lat) * dt;
+      let fx = mx, fz = mz, hitAny = false, wall = false;
       for (const [off, rad] of body3) {
         const px = c.x + hx * off, pz = c.z + hz * off;
         // People are as solid as walls to it: they leap aside (below), and whoever can't brings the team up short.
@@ -274,14 +331,22 @@ function Player({ seat }: { seat: Seat }) {
         let r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car');
         if (r.who && Math.abs(c.v) > 9 && knockDown(r.who, now)) { const wu = r.who.userData as { watch?: boolean; thief?: boolean }; if (!wu.thief) crime(wu.watch ? 'watchman' : 'knock'); shake.current = Math.max(shake.current, 0.35); r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car'); }
         if (r.hit || r.who) { hitAny = true; fx = r.x - px; fz = r.z - pz; }
+        if (r.hit && !r.who) wall = true;
       }
       // Scraping along a wall keeps the speed you actually make along it; driving into one stops you.
       if (hitAny && dt > 0) {
         if (Math.abs(c.v) > 12) shake.current = Math.min(1, Math.abs(c.v) / 30);
-        const got = (fx * hx + fz * hz) / dt;
+        const got = (fx * hx + fz * hz) / dt, before = Math.abs(c.v);
         c.v = c.v > 0 ? Math.max(0, Math.min(c.v, got)) : Math.min(0, Math.max(c.v, got));
+        c.lat = 0;
+        // Straight into a wall, a tree or a cart at speed: the chariot stops dead and you go over the front. A wall
+        // can take the speed off over a few frames as the team slews round, so count all it took in a quarter second.
+        if (wall) {
+          if (!(now - feel.wallAt < 0.25)) { feel.wallAt = now; feel.wallV = before; }
+          if (feel.wallV - Math.abs(c.v) > CRASH) { c.x += fx; c.z += fz; feel.why = 'wall'; wreck(true, Math.random() < 0.5 ? -1 : 1); }
+        }
       }
-      c.x += fx; c.z += fz;
+      if (play.driving) { c.x += fx; c.z += fz; }
       // People leap out of the way of a chariot coming at them.
       driven.length = 0;
       body3.forEach(([off, rad], i) => { const b = drivenPool[i]; b.x = c.x + hx * off; b.z = c.z + hz * off; b.r = rad; driven.push(b); });
@@ -301,7 +366,7 @@ function Player({ seat }: { seat: Seat }) {
           p.userData.bump = now; p.userData.dodge = side(p as Parameters<typeof side>[0], c.x, c.z, c.yaw) * 5.5;
         }
       }
-      me.x = c.x; me.z = c.z; me.yaw = c.yaw; me.speed = Math.abs(c.v);
+      if (play.driving) { me.x = c.x; me.z = c.z; me.yaw = c.yaw; me.speed = Math.abs(c.v); }
     } else {
       // On foot, relative to where the camera looks.
       const ix = ax, iz = ay, mag = Math.min(1, Math.hypot(ix, iz));
@@ -343,7 +408,7 @@ function Player({ seat }: { seat: Seat }) {
       }
     }
     // An empty chariot rolls to a stop (and so does one you left for a cart).
-    if (c !== own || !play.driving) own.v *= Math.max(0, 1 - dt * 3);
+    if (c !== own || !play.driving) { own.v *= Math.max(0, 1 - dt * 3); own.lat = (own.lat ?? 0) * Math.exp(-dt * 8); }
     if (ride.now && !ride.now.on) ride.now.v *= Math.max(0, 1 - dt * 3);
     play.speed = me.speed;
 
@@ -364,6 +429,15 @@ function Player({ seat }: { seat: Seat }) {
     if (body.idle && body.run) {
       // Three moves blended by speed: standing (an idle that breathes and shifts its weight), the walk, the run.
       // In the chariot you stand.
+      const th = feel.thrown ? now - feel.thrown.at : -1;
+      if (th >= 0 && body.down && body.up) {
+        // Thrown out: down in the road, lying there a moment, then picking yourself up.
+        if (th > LIE && !feel.thrown!.up) { feel.thrown!.up = true; body.up.reset().play(); body.up.timeScale = body.up.getClip().duration / UP; }
+        const k = THREE.MathUtils.smoothstep(th, LIE, LIE + 0.3);
+        body.down.setEffectiveWeight(1 - k); body.up.setEffectiveWeight(k);
+        body.action.setEffectiveWeight(0); body.run.setEffectiveWeight(0); body.idle.setEffectiveWeight(0);
+        if (th > LIE + UP) { feel.thrown = undefined; body.down.setEffectiveWeight(0); body.up.setEffectiveWeight(0); body.idle.setEffectiveWeight(1); }
+      } else {
       const runW = THREE.MathUtils.smoothstep(amp, 1.05, 1.5), walkW = Math.min(1, amp) * (1 - runW);
       body.action.setEffectiveWeight(walkW);
       body.run.setEffectiveWeight(runW);
@@ -372,6 +446,7 @@ function Player({ seat }: { seat: Seat }) {
       body.spine?.rotateX(sp > WALK ? 0.12 * Math.min(1, (sp - WALK) / 4) : 0);
       // At the reins: braced and leaning into the speed.
       if (play.driving || racingNow) body.spine?.rotateX(0.06 + 0.16 * Math.min(1, Math.abs(play.driving ? c.v : live.race.runners[seat.house].v * MID) / 20));
+      }
     } else pose(body, amp, sp > WALK ? 0.22 * Math.min(1, (sp - WALK) / 4) : 0, play.driving ? 0 : Math.sin(now * 1.6) * 0.012 * Math.max(0, 1 - amp * 3));
     if (racingNow) {
       // In the race: you stand in your house's chariot, wherever the sim has it this frame.
@@ -414,6 +489,82 @@ function Player({ seat }: { seat: Seat }) {
     cg.rotation.y = own.yaw;
     cg.visible = !play.racing && play.inside < 0;
     const cs = Math.abs(c.v), os = Math.abs(own.v);
+    {
+      // ---- The car on its wheels. Each wheel rides its own ground and the ruts in it, and leaves the ground off a
+      // crest or a kerb at speed; the car sways on its straps, leans out in a turn, rides up on one wheel in one it
+      // can't take, and goes over if you hold it there.
+      const F = feel, W = WHEEL_X * M, lx = Math.cos(own.yaw), lz = -Math.sin(own.yaw);
+      const ax = own.x + lx * W, az = own.z + lz * W, bx = own.x - lx * W, bz = own.z - lz * W, rough = RUTS[surf];
+      const gA = walkY(ax, az) + rut(ax, az) * rough, gB = walkY(bx, bz) + rut(bx, bz) * rough;
+      if (!(Math.abs(gA - F.yA) < 4 && Math.abs(gB - F.yB) < 4) || !(dt > 0)) {
+        F.yA = F.gA = gA; F.yB = F.gB = gB; F.vA = F.vB = 0; F.sy = (gA + gB) / 2; F.svy = 0; F.lastYaw = own.yaw; F.lastV = own.v;
+      }
+      let land = 0, up = false;
+      const wheel = (y: number, v: number, g: number, g0: number): [number, number] => {
+        const gv = THREE.MathUtils.clamp((g - g0) / Math.max(dt, 1e-3), -40, 40);
+        v -= G * dt; y += v * dt;
+        if (y <= g) { land = Math.max(land, gv - v); y = g; v = Math.max(v, gv); } else if (y > g + 0.12) up = true;
+        return [y, v];
+      };
+      [F.yA, F.vA] = wheel(F.yA, F.vA, gA, F.gA); [F.yB, F.vB] = wheel(F.yB, F.vB, gB, F.gB);
+      F.gA = gA; F.gB = gB;
+      // Coming down hard off a hop: a jolt you feel, and a puff of dust.
+      if (F.air && land > 6) { thud(Math.min(1, land / 14)); shake.current = Math.max(shake.current, Math.min(0.6, land / 25)); for (let i = 0; i < 6; i++) kick(own.x + (Math.random() - 0.5) * 3, Math.min(gA, gB) + 0.3, own.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 0.6 + Math.random(), (Math.random() - 0.5) * 3, surf); }
+      F.air = up;
+      const mid = (F.yA + F.yB) / 2;
+      F.svy += ((mid - F.sy) * 170 - F.svy * 11) * dt; F.sy += F.svy * dt;
+      if (Math.abs(F.sy - mid) > 0.6) F.sy = mid + Math.sign(F.sy - mid) * 0.6;
+      // How hard it's being pulled sideways: speed × how fast it's turning. Past LIFT the inside wheel comes up.
+      let yr = own.yaw - F.lastYaw; yr = Math.atan2(Math.sin(yr), Math.cos(yr)) / Math.max(dt, 1e-3);
+      const mine = play.driving && !stolen;
+      const pull = mine ? own.v * yr : 0, acc = mine ? (own.v - F.lastV) / Math.max(dt, 1e-3) : 0;
+      F.lastYaw = own.yaw; F.lastV = own.v;
+      F.rollV += ((THREE.MathUtils.clamp(pull * 0.0055, -0.15, 0.15) - F.roll) * 70 - F.rollV * 8) * dt; F.roll += F.rollV * dt;
+      F.pitchV += ((THREE.MathUtils.clamp(-acc * 0.003, -0.05, 0.05) - F.pitch) * 90 - F.pitchV * 9 - F.svy * 0.6) * dt; F.pitch += F.pitchV * dt;
+      const over = Math.abs(pull) - LIFT;
+      F.lift += ((over > 0 ? Math.min(0.3, over * 0.05) * Math.sign(pull) : 0) - F.lift) * (1 - Math.exp(-dt * 6));
+      if (Math.abs(F.lift) > 0.04 && now - F.creakAt > 0.32) { F.creakAt = now; creak(Math.min(1, Math.abs(F.lift) * 5)); shake.current = Math.max(shake.current, 0.25); }
+      // Hold a turn it can't take (sooner on rough grass) and over it goes, onto its outside.
+      F.tipT = mine && Math.abs(pull) > TIP ? F.tipT + dt * (surf === 'grass' ? 1.5 : 1) : Math.max(0, F.tipT - dt * 2);
+      if (F.tipT > TIP_T) { F.why = 'turn'; wreck(false, Math.sign(pull)); }
+      // Lying on its side, or being pulled back up.
+      // The slope across the car, as far as the pole lets it go (on a hillside the team holds it near level).
+      let r = THREE.MathUtils.clamp(Math.atan2(F.yA - F.yB, 2 * W), -0.22, 0.22) + F.roll + F.lift;
+      if (F.tip) {
+        const down = F.tip.side * 1.38;
+        if (F.tip.righting !== undefined) {
+          const t = Math.min(1, (now - F.tip.righting) / 0.9);
+          r = down * (1 - THREE.MathUtils.smootherstep(t, 0, 1));
+          if (t >= 1) { F.tip = undefined; F.roll = F.rollV = F.lift = 0; thud(0.8); }
+        } else r = down * bounceOut(Math.min(1, (now - F.tip.at) / 0.55));
+      }
+      const cb = carBody.current;
+      if (cb) {
+        // Turn about the wheel that stays down, so the other one lifts off the ground.
+        // Never far above or below the team it's harnessed to.
+        cb.position.set(-Math.sign(r) * W * (1 - Math.cos(r)), THREE.MathUtils.clamp(F.sy - cg.position.y, -0.7, 0.7) + W * Math.abs(Math.sin(r)), 0);
+        cb.rotation.set(F.tip ? 0 : F.pitch, 0, r);
+      }
+      // Dust behind the wheels and the hooves, more the faster you go and the more you slide.
+      const amt = soil(surf), back = -Math.sign(own.v || 1);
+      F.dust += dt * amt * (Math.pow(os / 30, 1.3) * 64 + Math.abs(own.lat ?? 0) * 6 + (F.tip ? 0 : Math.abs(F.lift) * 40));
+      for (; F.dust >= 1; F.dust -= 1) {
+        const s = Math.random() < 0.5 ? 1 : -1, j = () => (Math.random() - 0.5);
+        const hoofs = Math.random() < 0.35, fwd = hoofs ? 4.1 * M + j() * 2 : -0.6;
+        const px = own.x + Math.sin(own.yaw) * fwd + lx * s * (hoofs ? 0.5 * M : W), pz = own.z + Math.cos(own.yaw) * fwd + lz * s * (hoofs ? 0.5 * M : W);
+        kick(px + j(), walkY(px, pz) + 0.25, pz + j(), Math.sin(own.yaw) * back * os * 0.12 + j() * 1.5, 0.5 + Math.random() * 1.3, Math.cos(own.yaw) * back * os * 0.12 + j() * 1.5, surf);
+      }
+      // A cart or chariot you took: dust behind its wheels too.
+      if (stolen) {
+        const ss = surfaceAt(c.x, c.z), shx = Math.sin(c.yaw), shz = Math.cos(c.yaw);
+        F.dust2 += dt * soil(ss) * Math.pow(cs / 30, 1.2) * 50;
+        for (; F.dust2 >= 1; F.dust2 -= 1) {
+          const s = Math.random() < 0.5 ? 1 : -1, j = () => (Math.random() - 0.5);
+          const px = c.x - shx * 1.5 + shz * s * 1.2, pz = c.z - shz * 1.5 - shx * s * 1.2;
+          kick(px + j(), walkY(px, pz) + 0.25, pz + j(), -shx * cs * 0.12 + j() * 1.5, 0.5 + Math.random(), -shz * cs * 0.12 + j() * 1.5, ss);
+        }
+      }
+    }
     // Hooves under whatever you drive; the taken one's legs are drawn by the traffic.
     if (stolen) { const s0 = stolen.gait; stolen.gait += dt * horseGait(cs).rate; if (cs > 1 && Math.floor(stolen.gait * 4) !== Math.floor(s0 * 4)) hoof(1); }
     const g0 = own.gait;
@@ -440,6 +591,7 @@ function Player({ seat }: { seat: Seat }) {
       const near = !play.driving && play.inside < 0 && nearCar();
       const take = !play.driving && !near && play.inside < 0 ? takeable.find(me.x, me.z) : undefined;
       const p = play.driving ? { id: 'car-out', verb: 'Step down', what: stolen ? `from ${stolen.name}` : 'from your chariot' }
+        : near && feel.tip ? { id: 'car-right', verb: 'Right', what: 'your chariot (it went over)' }
         : near ? { id: 'car-in', verb: 'Ride', what: `your chariot of House ${house.name}` }
           : take ? { id: 'take', verb: take.hired ? 'Drive' : 'Take', what: take.what }
             : jobPrompt(me.x, me.z) ?? findPlace(me.x, me.z, seat);
@@ -477,7 +629,7 @@ function Player({ seat }: { seat: Seat }) {
     const worm = Math.max(0, 0.2 - me.camPitch) * 30;
     const T = rig.target;
     T.dist = (driving ? 21 + spd * 6 : me.camDist) * gear;
-    T.height = driving ? 5.6 + spd * 2.2 : 3.05;          // pivot height: shoulder on foot, higher at speed in the car
+    T.height = driving ? 4.4 + spd * 1.4 : 3.05;          // pivot height: shoulder on foot, higher at speed in the car (low enough the car stays in view)
     T.side = driving ? 0 : 0.85;                         // over the right shoulder on foot
     T.fov = (driving ? 58 + spd * 14 : 54 + (me.speed > WALK + 1 ? 4 : 0)) + worm;
     T.ahead = driving ? 0.45 : 0.3;                      // seconds of look-ahead
@@ -487,13 +639,14 @@ function Player({ seat }: { seat: Seat }) {
     R.distWant += (T.dist - R.distWant) * (1 - Math.exp(-dt * 4));
     // Look-ahead: lead where you're going, capped, heavily smoothed, flat.
     const hx2 = Math.sin(me.yaw), hz2 = Math.cos(me.yaw), sp2 = driving ? c.v : me.speed;
-    const cap = driving ? 11 : 3.5;
+    // In the chariot, lead the way ahead without leaving the car (and you) out of the bottom of the picture.
+    const cap = driving ? 6 : 3.5;
     const lax = THREE.MathUtils.clamp(hx2 * sp2 * R.ahead, -cap, cap), laz = THREE.MathUtils.clamp(hz2 * sp2 * R.ahead, -cap, cap);
     rig.lead.x += (lax - rig.lead.x) * (1 - Math.exp(-dt * 2)); rig.lead.z += (laz - rig.lead.z) * (1 - Math.exp(-dt * 2));
     // Pivot: you, at shoulder height, shifted to the right so you stand left of centre and the way ahead shows.
     const rx = Math.cos(me.camYaw), rz = -Math.sin(me.camYaw); // the camera's right
     // In the chariot the pivot sits over the middle of the team, not the car, so the horses and you both frame.
-    const mid = driving ? 3.2 * rig.drive : 0;
+    const mid = driving ? 2.4 * rig.drive : 0;
     rig.drive += ((driving ? 1 : 0) - rig.drive) * ease;
     const px = me.x + rx * R.side + rig.lead.x + Math.sin(me.yaw) * mid, pz = me.z + rz * R.side + rig.lead.z + Math.cos(me.yaw) * mid;
     // The camera rides the ground more softly still: bumps in the road don't shake the view.
@@ -536,13 +689,16 @@ function Player({ seat }: { seat: Seat }) {
       </group>
       <group ref={car}>
         <instancedMesh ref={horses} args={[kit.geo, kit.mat, 2]} customDepthMaterial={kit.depth} castShadow frustumCulled={false} />
-        <mesh geometry={kit.car.wood} material={carMats.wood} castShadow receiveShadow />
-        <mesh geometry={kit.car.paint} material={carMats.paint} castShadow receiveShadow />
-        {[-WHEEL_X, WHEEL_X].map((x, i) => (
-          <mesh key={x} ref={wheels[i]} geometry={kit.wheel} position={[x * M, 0.75 * M, 0]} material={carMats.wheel} castShadow />
-        ))}
-        <group ref={seatSlot} position={[0, 0.85 * M, 0]} />
+        <group ref={carBody}>
+          <mesh geometry={kit.car.wood} material={carMats.wood} castShadow receiveShadow />
+          <mesh geometry={kit.car.paint} material={carMats.paint} castShadow receiveShadow />
+          {[-WHEEL_X, WHEEL_X].map((x, i) => (
+            <mesh key={x} ref={wheels[i]} geometry={kit.wheel} position={[x * M, 0.75 * M, 0]} material={carMats.wheel} castShadow />
+          ))}
+          <group ref={seatSlot} position={[0, 0.85 * M, 0]} />
+        </group>
       </group>
+      <Dust />
     </group>
   );
 }

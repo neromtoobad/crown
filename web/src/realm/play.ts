@@ -54,7 +54,8 @@ export const me = {
   /** Set when you're moved somewhere new (through a door): the camera jumps there instead of gliding. */
   cut: false,
   // On the Greywater road beside the Mint square, facing the Harrow Gate.
-  car: { x: 25.5, z: 44.5, yaw: 0.52, v: 0, boost: 0, cool: 0, gait: 0 },
+  /** lat: how fast it slides sideways (Player.tsx). */
+  car: { x: 25.5, z: 44.5, yaw: 0.52, v: 0, boost: 0, cool: 0, gait: 0, lat: 0 },
 };
 if (import.meta.env.DEV) Object.assign(window, { __me: me });
 

@@ -6,7 +6,7 @@ export interface Ride {
   /** Which vehicle in the traffic it is. */
   veh: number; kind: RideKind; house: number; name: string;
   /** Where the car (the cart's bed, the chariot's car) is and which way it faces; its speed and the horses' stride. */
-  x: number; z: number; yaw: number; v: number; boost: number; cool: number; gait: number;
+  x: number; z: number; yaw: number; v: number; boost: number; cool: number; gait: number; lat?: number;
   /** You're on it (driving). False once you step down: it stands where you left it until you're well away. */
   on: boolean;
   /** Lent to you for a street job (jobs.ts): taking it is no crime, and nobody runs for the guards. */

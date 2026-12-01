@@ -54,6 +54,15 @@ export function step(surface: Surface = 'dirt', loud = 1) {
 
 /** Something wooden hitting the ground or being knocked. */
 export function thud(loud = 1) { burst(110 + Math.random() * 40, 1.4, 0.35 * loud, 0.12); burst(520, 1, 0.08 * loud, 0.05); }
+/** A chariot going over: a splintering crack, the heavy fall, and wood and iron rattling to a stop. */
+export function smash() {
+  const r = () => Math.random();
+  burst(1900, 0.9, 0.32, 0.14); burst(700, 1.2, 0.3, 0.22, 0.02);
+  burst(90, 1.3, 0.6, 0.35, 0.05); burst(260, 1.6, 0.25, 0.25, 0.08);
+  for (let i = 0; i < 6; i++) burst(1200 + r() * 2400, 3, 0.06 * (1 - i / 7), 0.05, 0.18 + i * (0.06 + r() * 0.05));
+}
+/** Timber straining: the car riding up on one wheel. */
+export function creak(loud = 1) { burst(240 + Math.random() * 80, 9, 0.12 * loud, 0.22); burst(520 + Math.random() * 120, 12, 0.05 * loud, 0.18, 0.04); }
 
 /** A flock bursting up: a ragged run of wing claps, fast then thinning out. */
 export function flutter(n = 12, loud = 1) {

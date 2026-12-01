@@ -154,6 +154,29 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
     - **Test flag:** `?noshops` leaves the signs and doors out.
     - **Files:** `web/src/realm/shops.ts`, `Shops.tsx`, `rooms.ts`, `places.ts`, `act.ts`, `Hall.tsx`, `Player.tsx`, `Watch.tsx`; `web/src/App.tsx`, `ShopPanel.tsx`, `PlayHud.tsx`, `Radar.tsx`, `StoryHud.tsx`, `styles.css`.
 - **Driving that feels good.** The chariot leans, bounces, kicks up dust, and can crash and tip.
+  - **Done on 1 Dec (local, not live yet):** your chariot now handles like a light two-wheeled car behind two horses.
+    - **Bounce:** each wheel rides its own ground: the ruts of the road, the tussocks of a field (rougher than the road), the lip of a bridge. At speed it leaves the ground off a crest and lands with a jolt, a thud and a puff of dust. The car sways on its straps a moment after.
+    - **Lean:** the car leans out in a turn, more the faster you take it. At top speed with the reins hard over, the inside wheel comes up off the ground and the timber creaks.
+    - **Tipping over:** crack the whip and throw it round a tight turn, and it rides up on one wheel. Hold the turn just under a second and over it goes onto its side. It goes over sooner on rough grass. Ease off in time and it drops back onto both wheels.
+    - **Sliding:** in a hard turn the car slides out a little before the wheels grip again. It slides more on grass and in the rain.
+    - **Crashing:** drive straight into a wall, a house, a tree or a cart at speed (losing more than about half your top speed in a quarter of a second) and it stops dead. You're thrown out over the front with a splintering crash, lie in the road a moment, then get up. A glancing blow just scrapes along the wall.
+    - **Righting it:** walk up to it lying there and press E ("Right your chariot") to pull it back onto its wheels, or whistle for it (C) and it comes back upright. Crashing is no crime: the Watch doesn't care.
+    - **Dust:** dust trails from both wheels and the hooves, more the faster you go and the harder you slide. Dirt roads give the thickest clouds, grass less, bridges and stone almost none. Wet ground gives almost none, and the dust is darker at night. A crash throws up a big cloud.
+    - **A taken cart or chariot:** both slide and kick up dust. A taken chariot also throws you off in a crash (a cart is too slow to crash). Neither leans or tips over.
+    - **The camera:** at speed it now keeps the car and you in the lower part of the picture. Before, it ran so far ahead that the car dropped out of the bottom of the frame.
+    - **Tested in the browser:**
+      - Unwhipped at top speed (30), a full turn leaned the car about 7° with the inside wheel just lifting, and it stayed up.
+      - Whipped to 38 and thrown round, it rode up on one wheel, went over after 0.7 s and threw you out.
+      - Straight into a house in Pinewatch at 30, it stopped dead, went over and threw you.
+      - After each spill you got up after about 3.7 s. "Right your chariot" put it back on its wheels in under a second, and then "Ride" worked again.
+      - No errors.
+    - **Frame rate:** the same as before. The old and new versions ran side by side and in turns on the same machine: standing in Emberfall about 15–17 fps for both, and driving out of town 15–17 fps for both. The machine was busy (other work running), so every number is lower than in earlier tests.
+    - **Not done:**
+      - When the car lies on its side, the pole stays level with the horses rather than going down with it.
+      - The horses just stand; they don't rear or bolt.
+      - There's no splash in the rain, only less dust.
+      - Right after a crash against a wall, the camera can be cramped up against it.
+    - **Files:** `web/src/realm/Player.tsx`, `Dust.tsx`, `sound.ts`, `play.ts`, `ride.ts`.
 - **Sound.** Town noise, hooves, shouts, and minstrels playing while you ride.
 
 ### 6. A simple brawl (optional, later)
