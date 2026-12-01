@@ -312,9 +312,10 @@ button.item:hover:not(:disabled) { border-color: var(--gold); }
 .pause-sub { margin: 8px 0 34px; font: italic 17px/1.3 var(--serif); color: #b9a888; }
 .pause nav > button { all: unset; cursor: pointer; padding: 9px 0; font: 600 26px/1.1 var(--display); color: #cdbb98; letter-spacing: 0.02em; transition: color 0.15s, transform 0.15s; }
 .pause nav > button:hover, .pause nav > button:focus-visible { color: #fff6df; transform: translateX(6px); }
+.pause-note { margin: 2px 0 0; max-width: 380px; font: 13px/1.45 var(--sans); color: #8f816a; }
 .pause dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin-top: 34px; font: 14px/1.4 var(--sans); color: #a8987c; }
 .pause dt { color: #e9dcbf; font-weight: 600; }
-.pause footer { display: flex; align-items: center; gap: 12px; margin-top: 30px; font: 12px/1.4 var(--sans); color: #8a7c64; }
+.pause footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 30px; font: 12px/1.4 var(--sans); color: #8a7c64; }
 @media (max-width: 640px) { .pause nav { padding: 0 24px; } .pause-mark { font-size: 40px; } }
 .touch-pause { z-index: 32; position: absolute; top: 14px; left: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; gap: 5px; }
 .touch-pause i { width: 4px; height: 14px; border-radius: 2px; background: #f1e3c4; }

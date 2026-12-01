@@ -5,10 +5,9 @@
 // Built in the room's own frame (x across, z toward the door, y up) and placed off the map at the room's origin.
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
-import AVG from './texAvg.json';
-import { triplanar } from './materials.ts';
+import { tri } from './materials.ts';
+import { useSurfaces } from './surfaces.ts';
 import { addBox, addCircle } from './collide.ts';
 import { FireLight, Flames, type FlameSpot } from './fire.tsx';
 import { LIB_ROOM } from './rooms.ts';
@@ -216,16 +215,14 @@ function Oculus() {
 }
 
 function Shell() {
-  const [rock, bark] = useTexture(['/tex/rock.jpg', '/tex/bark.jpg']);
+  const [rock, bark] = useSurfaces('stone', 'wood');
   const built = useShell();
   const inlay = useMemo(inlayTexture, []);
   const mats = useMemo(() => {
-    for (const t of [rock, bark]) { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; }
-    const A = AVG as Record<string, number[]>;
-    const stone = masonry(triplanar(rock, A.rock, 0.45, '#ffffff', true, 0.7), 0.45);
+    const stone = masonry(tri(rock, 0.45, '#ffffff', true, 0.7), 0.45);
     stone.side = THREE.DoubleSide;
-    const wood = triplanar(bark, A.bark, 0.42, '#ffffff', true, 0.45);
-    const floor = triplanar(rock, A.rock, 0.3, '#ffffff', true, 0.85); floor.roughness = 0.82;
+    const wood = tri(bark, 0.42, '#ffffff', true, 0.45);
+    const floor = tri(rock, 0.3, '#ffffff', true, 0.85, 1.2); floor.roughness = 0.82;
     const plain = (rough: number, metal = 0) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal });
     return { stone, wood, floor, dark: plain(0.95), cloth: plain(0.9), gold: plain(0.32, 0.75) };
   }, [rock, bark]);
@@ -242,7 +239,7 @@ function Shell() {
       <mesh rotation-x={-Math.PI / 2} position-y={0.03} receiveShadow><circleGeometry args={[6.4, 72]} /><meshStandardMaterial map={inlay} transparent roughness={0.5} metalness={0.3} depthWrite={false} /></mesh>
       {/* Daylight beyond the doorway. */}
       <mesh position={[0, 3.1, LIB_R + 1.6]} rotation-y={Math.PI}><planeGeometry args={[3.4, 6.2]} /><meshBasicMaterial color="#f1dfbd" fog={false} side={THREE.DoubleSide} /></mesh>
-      <pointLight position={[0, 3, LIB_R - 1]} color="#ffe6c0" intensity={90} distance={14} decay={1.6} />
+      <pointLight position={[0, 5.4, LIB_R - 1.6]} color="#ffe6c0" intensity={34} distance={14} decay={1.6} />
       <Oculus />
       <Flames spots={built.flames} />
       {built.lights.map(([x, y, z, i], k) => <FireLight key={k} position={[x, y, z]} color={LIB_ROOM.fire} intensity={i} distance={22} />)}

@@ -37,7 +37,7 @@ const T: Record<number, Omit<Room, 'house' | 'x' | 'z'>> = {
   0: { w: 46, d: 64, h: 18, hall: 'harbour', game: 'signals', gameName: 'Lantern Signals', pitch: 'Repeat the ships’ lantern signals to bring them into Greywater.', wall: '#8f8f8c', floor: 'planks', beam: '#3b3631', fire: '#ffb066', station: [0, -12], folk: ['peasant-m', 'soldier', 'peasant-f'] },
   1: { w: 44, d: 70, h: 17, hall: 'feast', game: 'axes', gameName: 'Axe Throw', pitch: 'Five axes at the boar target. Bullseyes buy the next round.', wall: '#9c8a74', floor: 'flags', beam: '#4a2f22', fire: '#ff9a4a', station: [0, -6], folk: ['peasant-m', 'peasant-f', 'soldier', 'peasant-m'] },
   2: { w: 40, d: 60, h: 13, hall: 'cellar', game: 'cups', gameName: 'The Vintner’s Cups', pitch: 'A gold ram under one of three goblets. Watch the shuffle.', wall: '#7d6650', floor: 'flags', beam: '#3a2418', fire: '#ffb35c', station: [0, -10], folk: ['peasant-f', 'peasant-m'] },
-  3: { w: 42, d: 62, h: 15, hall: 'marsh', game: 'asp', gameName: 'The Asp’s Basket', pitch: 'Steal gold from the asp’s basket. Freeze when it rises.', wall: '#6f7a62', floor: 'planks', beam: '#2c3324', fire: '#ffd79a', station: [0, -10], folk: ['peasant-f', 'soldier'] },
+  3: { w: 42, d: 62, h: 15, hall: 'marsh', game: 'asp', gameName: 'The Asp’s Basket', pitch: 'Steal gold from the asp’s basket. Freeze when it rises.', wall: '#6f7a62', floor: 'planks', beam: '#2c3324', fire: '#e6e69a', station: [0, -10], folk: ['peasant-f', 'soldier'] },
   4: { w: 40, d: 92, h: 17, hall: 'lodge', game: 'archery', gameName: 'Pinewatch Archery', pitch: 'Five arrows down the long range. Mind the wind.', wall: '#8a7356', floor: 'planks', beam: '#3d2c1c', fire: '#ffa65a', station: [0, 24], folk: ['peasant-m', 'soldier'] },
   5: { w: 48, d: 62, h: 20, hall: 'forge', game: 'forge', gameName: 'The Forge', pitch: 'Strike while the steel glows. Shape a blade worth a lord.', wall: '#6c625a', floor: 'earth', beam: '#2a221d', fire: '#ff7a2a', station: [0, -10], folk: ['soldier', 'peasant-m'] },
   6: { w: 44, d: 76, h: 18, hall: 'ice', game: 'stones', gameName: 'Ice Stones', pitch: 'Slide your stones to the lynx mark. Sweep to carry them.', wall: '#9aa3ab', floor: 'ice', beam: '#3e464f', fire: '#ffc48a', station: [0, 18], folk: ['soldier', 'peasant-f'] },
@@ -61,6 +61,44 @@ export const THRONE_HALL: Room = {
   pitch: 'The empty seat every house in Vael is fighting for.', wall: '#8a8378', floor: 'flags', beam: '#2e2622', fire: '#ffb066',
   station: [0, 0], folk: [],
 };
+/** The light and air of a hall, so no two feel alike: cold and blue under the ice, green and close in the marsh,
+ * red and black at the forge. Read by the sky fill, the haze and the sun (Realm.tsx, Sun.tsx) and by the hall's fires,
+ * windows and shafts (Hall.tsx). */
+export interface Mood {
+  /** The air: its colour, and how near it starts and how far it ends (world units). */
+  fog: string; near: number; far: number;
+  /** What fills the shadows: light from above, light off the floor, and how much of it. */
+  sky: string; ground: string; fill: number;
+  /** The fires and candles, against their usual strength. */
+  fires: number;
+  /** The sun that comes through the windows: its colour and strength (3.3 is the sun outdoors). */
+  sun: string; sunPower: number;
+  /** The daylight seen in the windows, and the shafts that fall from them. */
+  day: string; shaft: string;
+}
+export const MOODS: Record<Hall, Mood> = {
+  // Greywater: sea light. Grey-blue air, cool windows, and the lamps the only warm thing in it.
+  harbour: { fog: '#18222a', near: 40, far: 230, sky: '#8fb0c8', ground: '#1e2a32', fill: 0.46, fires: 0.45, sun: '#dbe8f2', sunPower: 2.7, day: '#d4e6f2', shaft: '#d6e6f0' },
+  // The feast hall: gold. The one hall that keeps the old warm look, a little richer.
+  feast: { fog: '#1d140c', near: 45, far: 240, sky: '#8f7656', ground: '#2c1d10', fill: 0.16, fires: 1.1, sun: '#ffd29a', sunPower: 3.3, day: '#fff5e0', shaft: '#ffd9a0' },
+  // The cellar: wine-dark, lit in small pools of candle.
+  cellar: { fog: '#150c12', near: 26, far: 170, sky: '#5c4452', ground: '#1a0d12', fill: 0.1, fires: 0.85, sun: '#f0b878', sunPower: 2.0, day: '#e8c8a0', shaft: '#f2c890' },
+  // The marsh hall: green and close, the air thick.
+  marsh: { fog: '#121c10', near: 24, far: 165, sky: '#7a9a62', ground: '#18240f', fill: 0.26, fires: 0.75, sun: '#d2e6a2', sunPower: 2.3, day: '#cfe2ac', shaft: '#d4e8a8' },
+  // Pinewatch: a long timber range, amber on the boards and the green of the wood in the shadows.
+  lodge: { fog: '#16160c', near: 60, far: 300, sky: '#8c9064', ground: '#2a2412', fill: 0.22, fires: 1, sun: '#ffdca0', sunPower: 3.3, day: '#eee6bc', shaft: '#ffe2a8' },
+  // The forge: red on black. The fires do nearly all the work.
+  forge: { fog: '#1a0a05', near: 34, far: 190, sky: '#6e3a20', ground: '#2c0e05', fill: 0.1, fires: 1.25, sun: '#ffac6a', sunPower: 1.8, day: '#e8b48c', shaft: '#ffaa68' },
+  // High Marrow: cold. Blue light off the ice and the snow outside, the fires small against it.
+  ice: { fog: '#16222e', near: 60, far: 300, sky: '#a9c9ea', ground: '#3d5068', fill: 0.44, fires: 0.4, sun: '#d8eaff', sunPower: 3.0, day: '#d6ebff', shaft: '#dcefff' },
+  // The aerie: high, bright and windy, open to the sky.
+  aerie: { fog: '#1a2028', near: 70, far: 320, sky: '#a9c6e6', ground: '#3a3830', fill: 0.52, fires: 0.5, sun: '#ffe8c4', sunPower: 3.6, day: '#e2effc', shaft: '#fff0d2' },
+  // The Library: dusk under the dome, violet in the corners, gold on the pages.
+  library: { fog: '#150f18', near: 45, far: 240, sky: '#7c6c8e', ground: '#20161e', fill: 0.14, fires: 1, sun: '#ffd8a8', sunPower: 3.0, day: '#fff5e0', shaft: '#ffd9a0' },
+  // The throne hall: ash. Cold grey stone and one warm light on the empty seat.
+  throne: { fog: '#121214', near: 50, far: 260, sky: '#888a94', ground: '#1c1a1a', fill: 0.15, fires: 0.9, sun: '#ffe2c0', sunPower: 3.1, day: '#eef0f4', shaft: '#f4e2c4' },
+};
+
 /** Who a room belongs to, for its name and colours: a house, the Library or the throne hall. */
 export const LIB_HOUSE = { id: LIBRARY, name: 'the Library', colors: ['#5b3f6e', '#d6b26e'] as [string, string], coin: 'gold', seat: 'Emberfall' };
 /** Where the throne stands in its hall (room frame): its scale, its dais centre, the front of its stair (the model's
@@ -70,6 +108,7 @@ export const THRONE_HOUSE = { id: THRONE_ROOM, name: 'the Ashen Throne', colors:
 export const hallHouse = (i: number) => (i === LIBRARY ? LIB_HOUSE : i === THRONE_ROOM ? THRONE_HOUSE : HOUSES[i]);
 export const roomOf = (i: number) => (i === LIBRARY ? LIB_ROOM : i === THRONE_ROOM ? THRONE_HALL : ROOMS[i]);
 export const ALL_ROOMS = [...ROOMS, LIB_ROOM, THRONE_HALL];
+export const moodOf = (i: number) => MOODS[roomOf(i).hall];
 
 /** The throne hall's great door in Emberfall, in the middle of its south front (the hall stands at the capital's
  * x + 35, z - 40 and is 23 deep). */

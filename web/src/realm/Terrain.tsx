@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import AVG from './texAvg.json';
 import { GRID, heightGrid, landness, noise, riverDist } from './heights.ts';
 import { HOUSES, SIZE } from './layout.ts';
+import { HD, bumpUrl, surfaceAvg, surfaceUrl, tiling, type SurfaceName } from './surfaces.ts';
+import { Q } from './quality.ts';
 
 const C = (h: string) => new THREE.Color(h);
 const SAND = C('#cdb88a'), GRASS_A = C('#5d7432'), GRASS_B = C('#86884a'), DARK = C('#3f5428'), ROCK = C('#7a746a'),
@@ -112,16 +114,19 @@ export function Terrain() {
 const SURFACES = ['grass', 'dirt', 'rock', 'wheat', 'sand', 'marsh'] as const;
 const [GRASS_T, DIRT_T, ROCK_T, WHEAT_T, SAND_T, MARSH_T] = [0, 1, 2, 3, 4, 5];
 
-/** Loads a tiling ground texture (mirrored, so seams never line up). */
+// Grass, dirt and rock come from the surface set (2K with bumps at High and Ultra); wheat, sand and marsh are 1K.
+const SET: (SurfaceName | undefined)[] = ['grass', 'dirt', 'rock', undefined, undefined, undefined];
+export const groundUrls = () => [...SURFACES.map((n, i) => (SET[i] ? surfaceUrl(SET[i]!) : `/tex/${n}.jpg`)), ...(HD ? SET.filter(Boolean).map((n) => bumpUrl(n!)) : [])];
+const groundAvg = (i: number) => (SET[i] ? surfaceAvg(SET[i]!) : (AVG as Record<string, number[]>)[SURFACES[i]] ?? [0.5, 0.5, 0.5]);
+
+/** Loads the tiling ground textures: the six colour maps, then (High and Ultra) the bump maps of the first three. */
 export function useGroundTextures() {
-  const maps = useTexture(SURFACES.map((n) => `/tex/${n}.jpg`));
+  const maps = useTexture(groundUrls());
   return useMemo(() => {
-    for (const t of maps) {
-      t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 8;
-      t.needsUpdate = true;
-    }
+    maps.forEach((t, i) => {
+      if (i < 6 && !SET[i]) { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Q.aniso; t.needsUpdate = true; }
+      else tiling(t, i < 6);
+    });
     return maps;
   }, [maps]);
 }
@@ -137,23 +142,38 @@ function useGroundMaterial() {
     m.onBeforeCompile = (sh) => {
       SURFACES.forEach((n, i) => {
         sh.uniforms[`tx${i}`] = { value: maps[i] };
-        sh.uniforms[`av${i}`] = { value: new THREE.Vector3(...((AVG as Record<string, number[]>)[n] ?? [0.5, 0.5, 0.5])) };
+        sh.uniforms[`av${i}`] = { value: new THREE.Vector3(...groundAvg(i)) };
       });
+      if (HD) for (let i = 0; i < 3; i++) sh.uniforms[`nb${i}`] = { value: maps[6 + i] };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 splatA;\nattribute vec3 splatB;\nvarying vec3 vSA;\nvarying vec3 vSB;\nvarying vec2 vXZ;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSA = splatA; vSB = splatB; vXZ = (modelMatrix * vec4(position, 1.0)).xz;');
-      const decl = SURFACES.map((_, i) => `uniform sampler2D tx${i}; uniform vec3 av${i};`).join('\n');
-      const sample = SURFACES.map((_, i) => `det += ${i < 3 ? 'vSA' : 'vSB'}.${'xyz'[i % 3]} * (texture2D(tx${i}, uA).rgb + texture2D(tx${i}, uB).rgb) * 0.5 / max(av${i}, vec3(0.01));`).join('\n');
+      const decl = SURFACES.map((_, i) => `uniform sampler2D tx${i}; uniform vec3 av${i};`).join('\n') + (HD ? '\nuniform sampler2D nb0; uniform sampler2D nb1; uniform sampler2D nb2;' : '');
+      // Low: the mean of a fine and a coarse sample (cheap, soft). High and Ultra: the fine sample keeps all its
+      // detail and the coarse one only shades it in broad patches, so the ground stays crisp at your feet.
+      const sample = SURFACES.map((_, i) => {
+        const w = `${i < 3 ? 'vSA' : 'vSB'}.${'xyz'[i % 3]}`, a = `texture2D(tx${i}, uA).rgb`, b = `texture2D(tx${i}, uB).rgb`, av = `max(av${i}, vec3(0.01))`;
+        return HD ? `det += ${w} * (${a} / ${av}) * mix(vec3(1.0), ${b} / ${av}, 0.4);` : `det += ${w} * (${a} + ${b}) * 0.5 / ${av};`;
+      }).join('\n');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying vec3 vSA;\nvarying vec3 vSB;\nvarying vec2 vXZ;\n${decl}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           {
-            vec2 uA = vXZ / 7.0, uB = vXZ / 29.0 + vec2(0.37, 0.11);
+            vec2 uA = vXZ / ${HD ? '5.5' : '7.0'}, uB = vXZ / 29.0 + vec2(0.37, 0.11);
             vec3 det = vec3(0.0);
             ${sample}
             float ws = dot(vSA, vec3(1.0)) + dot(vSB, vec3(1.0));
             det = det / max(ws, 0.001);
+            ${HD ? 'det = mix(vec3(dot(det, vec3(0.3, 0.55, 0.15))), det, 0.45);' : ''}
             diffuseColor.rgb *= clamp(mix(vec3(1.0), det, 0.9), 0.0, 2.5);
+          }`);
+      // Bumps: the ground's own normal is tilted by the bump maps of whatever lies there, so the low sun picks out
+      // clods, stones and tufts. The maps lie flat on the land: their u runs east (x), their v runs south (z).
+      if (HD) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            vec2 uN = vXZ / 5.5;
+            vec2 nb = vSA.x * (texture2D(nb0, uN).xy * 2.0 - 1.0) * 0.8 + vSA.y * (texture2D(nb1, uN).xy * 2.0 - 1.0) + vSA.z * (texture2D(nb2, uN).xy * 2.0 - 1.0) * 1.3;
+            normal = normalize(normal + (viewMatrix * vec4(nb.x, 0.0, nb.y, 0.0)).xyz);
           }`);
     };
     return m;

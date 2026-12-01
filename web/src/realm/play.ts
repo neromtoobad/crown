@@ -120,9 +120,9 @@ export function takePressed() { const out = pressed.splice(0); return out; }
 export function press(k: string) { pressed.push(k); }
 /** The touch joystick: x right, y forward, each −1…1. */
 export const stick = { x: 0, y: 0, active: false };
-export const TOUCH = typeof window !== 'undefined' && (new URLSearchParams(location.search).has('touch') || matchMedia('(pointer: coarse)').matches);
-/** Lighter rendering: phones and tablets, or ?low. Lower resolution, smaller shadows, no post effects, fewer people. */
-export const LOW = typeof window !== 'undefined' && (TOUCH || new URLSearchParams(location.search).has('low'));
+// Touch and the picture quality level live in quality.ts; they are passed on here because most files ask play.ts.
+import { LOW, TOUCH } from './quality.ts';
+export { LOW, TOUCH };
 
 if (typeof document !== 'undefined' && TOUCH) {
   document.documentElement.classList.add('touch');

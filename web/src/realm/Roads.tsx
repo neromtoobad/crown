@@ -1,13 +1,13 @@
 // Dirt roads draped over the ground, and the Lorimer Bridge where the east road crosses the river.
 import { useMemo } from 'react';
-import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { walkY } from './bridges.ts';
-import AVG from './texAvg.json';
+import { surfaceAvg, useSurfaces } from './surfaces.ts';
 
 // The dirt texture adds detail only: tint = the road colour we want / the texture's own mean colour.
 const ROAD = new THREE.Color('#b09670');
-const TINT = new THREE.Color().setRGB(ROAD.r / AVG.dirt[0], ROAD.g / AVG.dirt[1], ROAD.b / AVG.dirt[2]);
+const DIRT = surfaceAvg('dirt');
+const TINT = new THREE.Color().setRGB(ROAD.r / DIRT[0], ROAD.g / DIRT[1], ROAD.b / DIRT[2]);
 import { ROADS, roadCurve } from './layout.ts';
 
 function ribbon(curve: THREE.Curve<THREE.Vector3>, width: number, lift: number) {
@@ -35,13 +35,12 @@ function ribbon(curve: THREE.Curve<THREE.Vector3>, width: number, lift: number) 
 
 export function Roads() {
   const geos = useMemo(() => ROADS.map((r) => ribbon(roadCurve(r), 7, 0.4)), []);
-  const dirt = useTexture('/tex/dirt.jpg');
-  useMemo(() => { dirt.wrapS = dirt.wrapT = THREE.MirroredRepeatWrapping; dirt.colorSpace = THREE.SRGBColorSpace; dirt.anisotropy = 8; dirt.needsUpdate = true; }, [dirt]);
+  const [{ map: dirt, bump }] = useSurfaces('dirt');
   return (
     <group>
       {geos.map((g, i) => (
         <mesh key={i} geometry={g} receiveShadow>
-          <meshStandardMaterial map={dirt} color={TINT} roughness={1} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />
+          <meshStandardMaterial map={dirt} normalMap={bump ?? null} color={TINT} roughness={1} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />
         </mesh>
       ))}
     </group>

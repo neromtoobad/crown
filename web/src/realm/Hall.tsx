@@ -8,12 +8,13 @@ import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import AVG from './texAvg.json';
-import { triplanar } from './materials.ts';
+import { tri } from './materials.ts';
+import { useSurfaces } from './surfaces.ts';
 import { addBox, addCircle } from './collide.ts';
 import { HOUSES } from './layout.ts';
 import { Props, type Place } from './Props.tsx';
 import { Embers, FireLight, Flames, type FlameSpot } from './fire.tsx';
-import { LIBRARY, ROOMS, THRONE_ROOM, roomOf, type Room } from './rooms.ts';
+import { LIBRARY, MOODS, ROOMS, THRONE_ROOM, roomOf, type Room } from './rooms.ts';
 import { ThroneRoomScene } from './ThroneRoom.tsx';
 import { LibraryScene } from './Library.tsx';
 import { notice, rest, unturn, useCrowd, useSolid } from './People.tsx';
@@ -124,7 +125,7 @@ function HallScene({ room }: { room: Room }) {
 }
 
 function Shell({ room: r }: { room: Room }) {
-  const [rock, bark] = useTexture(['/tex/rock.jpg', '/tex/bark.jpg']);
+  const [rock, bark] = useSurfaces('stone', 'wood');
   const h = HOUSES[r.house];
   const built = useMemo(() => {
     const rnd = rng(31 + r.house * 977);
@@ -291,11 +292,9 @@ function Shell({ room: r }: { room: Room }) {
   }, [r, h]);
 
   const mats = useMemo(() => {
-    for (const t of [rock, bark]) { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; }
-    const A = AVG as Record<string, number[]>;
-    const stone = masonry(triplanar(rock, A.rock, 0.45, '#ffffff', true, 0.7), 0.45);
-    const wood = triplanar(bark, A.bark, 0.42, '#ffffff', true, 0.45);
-    const floor = r.floor === 'planks' ? triplanar(bark, A.bark, 0.6, '#ffffff', true, 0.32) : triplanar(rock, A.rock, 0.3, '#ffffff', true, r.floor === 'ice' ? 0.4 : 0.85);
+    const stone = masonry(tri(rock, 0.45, '#ffffff', true, 0.7), 0.45);
+    const wood = tri(bark, 0.42, '#ffffff', true, 0.45);
+    const floor = r.floor === 'planks' ? tri(bark, 0.6, '#ffffff', true, 0.32, 0.8) : tri(rock, 0.3, '#ffffff', true, r.floor === 'ice' ? 0.4 : 0.85, r.floor === 'ice' ? 0.5 : 1.2);
     floor.roughness = r.floor === 'planks' ? 0.78 : 0.88;
     const plain = (rough: number, metal = 0) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal });
     return { stone, wood, floor, dark: plain(0.95), iron: plain(0.5, 0.6), cloth: plain(0.9), gold: plain(0.32, 0.75) };
@@ -317,9 +316,9 @@ function Shell({ room: r }: { room: Room }) {
       <Shafts room={r} ops={built.ops} />
       <Dust room={r} />
       <Flames spots={built.flames} />
-      <FireLight position={[built.hx - 2.5, 2.2, 0]} color={r.fire} intensity={520} distance={60} />
+      <FireLight position={[built.hx - 2.5, 2.2, 0]} color={r.fire} intensity={520 * MOODS[r.hall].fires} distance={60} />
       <Embers position={[built.hx - 0.7, 0.4, 0]} />
-      {built.lights.map(([x, y, z, i], k) => <FireLight key={k} position={[x, y, z]} color={r.fire} intensity={i} distance={38} />)}
+      {built.lights.map(([x, y, z, i], k) => <FireLight key={k} position={[x, y, z]} color={r.fire} intensity={i * MOODS[r.hall].fires} distance={38} />)}
       <Dressing room={r} />
     </group>
   );
@@ -425,7 +424,7 @@ export function Panes({ room: r, ops }: { room: Room; ops: Opening[] }) {
     g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }, [r.hall]);
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: sky, toneMapped: false, color: new THREE.Color(1.25, 1.2, 1.1) }), [sky]);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: sky, toneMapped: false, color: new THREE.Color(MOODS[r.hall].day).multiplyScalar(1.25) }), [sky, r.hall]);
   const door = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.7), toneMapped: false }), []);
   return (
     <group>
@@ -444,7 +443,7 @@ export function Panes({ room: r, ops }: { room: Room; ops: Opening[] }) {
 export function Shafts({ room: r, ops }: { room: Room; ops: Opening[] }) {
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { time: { value: 0 }, c: { value: new THREE.Color('#ffd9a0') } },
+    uniforms: { time: { value: 0 }, c: { value: new THREE.Color(MOODS[r.hall].shaft) } },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform float time; uniform vec3 c; varying vec3 vP;
       void main(){
@@ -454,7 +453,7 @@ export function Shafts({ room: r, ops }: { room: Room; ops: Opening[] }) {
         float a = edge * (1.0 - along * 0.7) * 0.16 * shimmer;
         gl_FragColor = vec4(c * a, a);
       }`,
-  }), []);
+  }), [r.hall]);
   useFrame(({ clock }) => { mat.uniforms.time.value = clock.elapsedTime; });
   const dir = useMemo(() => SUN.clone().negate(), []);
   if (r.hall === 'cellar') return null;

@@ -52,6 +52,17 @@ Crown runs live in the browser, so there's nothing to "re-render" the way a vide
 - 2K ground and wall surfaces with detail maps (bumps, roughness), made or sourced free (CC0).
 - A lighting pass on every hall so each has its own colour and mood: cold blue ice hall, green marsh, hot forge.
 
+**Done on 1 Dec (live):**
+
+- A **Picture** setting in the pause menu: Low, High, Ultra. Phones start on Low, computers on High. Changing it reloads the game and keeps your seat and purse. It is saved in the browser; `?q=low|high|ultra` overrides it for one visit.
+- High draws at full screen sharpness (2× on a Retina screen, was 1.5×) and eases off by itself if the frame rate drops, then climbs back. Ultra holds full sharpness with 4× edge smoothing.
+- Two sun shadow maps: a tight one around where you are looking, so near shadows are crisp, and a wide soft one for everything further out. Code in `web/src/realm/Sun.tsx`.
+- 2K ground, road, stone and wood surfaces with bump maps from Poly Haven (CC0: sparse_grass, dirt_floor, rock_face_03, rock_boulder_dry, rough_wood). `tools/prep_tex_hd.py` makes them. Low keeps the old 1K set.
+- Each hall has its own light (`MOODS` in `rooms.ts`): cold blue ice, green marsh, red forge, sea-grey harbour, and so on. The Library door lamp no longer blows out your character.
+- All nine hall games checked under the new light.
+
+**Still open in step 2:** outdoors there is still an occasional stutter (a frame of half a second or so, now and then). It was there before step 2 too. The town draws about 7 million triangles, nearly all casting shadows. Cutting that (simpler far trees and crowds, fewer shadow casters) belongs with step 5's "drawn simply when far away".
+
 ### 3. Real art for the hall games (medium)
 
 - Model each game's pieces properly in Blender: a real asp, real hands, goblets, the forge and anvil, axes and target, lanterns and ships, curling stones, the hawk and gulls, dice and cups.

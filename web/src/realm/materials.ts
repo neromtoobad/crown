@@ -1,18 +1,32 @@
 // Shared materials for procedural geometry that has no UVs.
 import * as THREE from 'three';
+import { surfaceAvg, surfaceUrl, type Surface } from './surfaces.ts';
+import { Q } from './quality.ts';
 
 /** Project a texture onto object-space position from three sides (no UVs needed) and let it add detail only. */
 /** `breakup` mixes in a second, rotated and rescaled sample so mirrored tiling stops reading as ink blots. */
-export function triplanar(tex: THREE.Texture, avg: number[], scale: number, color: string, breakup = false, amount = 1) {
+/** `bump` is a normal map laid on the same three sides: it tilts the surface under the light, so stone and wood
+ * show their grain when a fire or the sun rakes across them. Not for instanced meshes (trees). */
+export function triplanar(tex: THREE.Texture, avg: number[], scale: number, color: string, breakup = false, amount = 1, bump?: THREE.Texture, bumpAmount = 1) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, color });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tTri = { value: tex };
     sh.uniforms.tAvg = { value: new THREE.Vector3(...avg) };
+    if (bump) sh.uniforms.tBump = { value: bump };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOP;\nvarying vec3 vON;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvOP = position * ${scale.toFixed(3)}; vON = normal;`);
+      .replace('#include <common>', `#include <common>\nvarying vec3 vOP;\nvarying vec3 vON;${bump ? '\nvarying mat3 vNM;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvOP = position * ${scale.toFixed(3)}; vON = normal;${bump ? ' vNM = normalMatrix;' : ''}`);
+    if (bump) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          // Each of the three projections tilts the normal along its own two axes (u, v of that projection).
+          vec3 bb = pow(abs(normalize(vON)), vec3(4.0)); bb /= (bb.x + bb.y + bb.z);
+          vec2 nx = texture2D(tBump, vOP.zy).xy * 2.0 - 1.0, ny = texture2D(tBump, vOP.xz).xy * 2.0 - 1.0, nz = texture2D(tBump, vOP.xy).xy * 2.0 - 1.0;
+          vec3 tilt = vec3(0.0, nx.y, nx.x) * bb.x + vec3(ny.x, 0.0, ny.y) * bb.y + vec3(nz.x, nz.y, 0.0) * bb.z;
+          normal = normalize(normal + vNM * tilt * ${bumpAmount.toFixed(3)} * (gl_FrontFacing ? 1.0 : -1.0));
+        }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tTri;\nuniform vec3 tAvg;\nvarying vec3 vOP;\nvarying vec3 vON;')
+      .replace('#include <common>', `#include <common>\nuniform sampler2D tTri;\nuniform vec3 tAvg;\nvarying vec3 vOP;\nvarying vec3 vON;${bump ? '\nuniform sampler2D tBump;\nvarying mat3 vNM;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           vec3 b = pow(abs(normalize(vON)), vec3(4.0)); b /= (b.x + b.y + b.z);
@@ -24,20 +38,21 @@ ${breakup ? `          mat2 rB = mat2(0.82, -0.57, 0.57, 0.82) * 0.41;
         }`);
   };
   // The scale is baked into the shader text, so each scale needs its own program.
-  m.customProgramCacheKey = () => `triplanar-${scale}-${breakup}-${amount}`;
+  m.customProgramCacheKey = () => `triplanar-${scale}-${breakup}-${amount}-${bump ? bumpAmount : 'flat'}`;
   return m;
 }
+/** The same, from a loaded surface (surfaces.ts): its photograph, its mean colour and, at High and Ultra, its bumps. */
+export const tri = (s: Surface, scale: number, color: string, breakup = false, amount = 1, bumpAmount = 1) => triplanar(s.map, s.avg, scale, color, breakup, amount, s.bump, bumpAmount);
 
 // ---- Surfaces for the Blender props and the chariot. Each part carries a surface tag in uv.x saying what it is
 // made of (1 wood, 0.75 stone, 0.5 cloth, 0 plain: iron, glaze, fruit), and the shader lays the realm's own bark and rock
 // photographs over it in object space, so hand-made props get the same grain as the generated buildings.
-import AVG from './texAvg.json';
 let SURF: { wood: THREE.Texture; stone: THREE.Texture } | undefined;
 function surfTextures() {
   if (!SURF) {
     const l = new THREE.TextureLoader();
-    const load = (u: string) => { const t = l.load(u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-    SURF = { wood: load('/tex/bark.jpg'), stone: load('/tex/rock.jpg') };
+    const load = (u: string) => { const t = l.load(u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Q.aniso; return t; };
+    SURF = { wood: load(surfaceUrl('wood')), stone: load(surfaceUrl('stone')) };
   }
   return SURF;
 }
@@ -52,7 +67,7 @@ export function surfaced(m: THREE.MeshStandardMaterial, geo: THREE.BufferGeometr
     for (let i = 0; i < uv.count; i++) a[i] = uv.getX(i);
     geo.setAttribute('surf', new THREE.BufferAttribute(a, 1));
   }
-  const T = surfTextures(), wa = AVG.bark, sa = AVG.rock;
+  const T = surfTextures(), wa = surfaceAvg('wood'), sa = surfaceAvg('stone');
   m.vertexColors = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tWood = { value: T.wood }; sh.uniforms.tStone = { value: T.stone };

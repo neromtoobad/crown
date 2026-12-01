@@ -5,7 +5,7 @@ import { Html, MapControls, PerformanceMonitor, Sky, useGLTF, useTexture } from 
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as THREE from 'three';
 import type { MapControls as MapControlsImpl } from 'three-stdlib';
-import { Terrain, Water } from './Terrain.tsx';
+import { Terrain, Water, groundUrls } from './Terrain.tsx';
 import { Forest } from './Forest.tsx';
 import { Roads } from './Roads.tsx';
 import { Buildings } from './Buildings.tsx';
@@ -19,7 +19,11 @@ import { Smoke } from './Smoke.tsx';
 import { tickWind } from './wind.ts';
 import { tickAmbience } from './ambience.ts';
 import { LOW, markReady, me, play, usePlay } from './play.ts';
+import { Q } from './quality.ts';
+import { SUN, Sunlight } from './Sun.tsx';
+export { SUN };
 import { kitUrl } from './kit.ts';
+import { moodOf } from './rooms.ts';
 
 // Models are Draco-compressed; the decoder is served from this site (public/draco), not a CDN.
 useGLTF.setDecoderPath('/draco/');
@@ -27,7 +31,7 @@ useGLTF.setDecoderPath('/draco/');
 // rather than at every place a character loads.
 if (LOW) THREE.DefaultLoadingManager.setURLModifier((u) => (u.startsWith('/models/') && !u.startsWith('/models/lo/') ? '/models/lo/' + u.slice(8) : u));
 // The land, all requested at once: otherwise each part only asks for its files once the part before it has loaded.
-['grass', 'dirt', 'rock', 'wheat', 'sand', 'marsh'].forEach((n) => useTexture.preload(`/tex/${n}.jpg`));
+groundUrls().forEach((u) => useTexture.preload(u));
 ['keep', 'throne-hall', 'tower', 'wall', 'townhouse', 'cottage'].forEach((n) => useGLTF.preload(kitUrl(n)));
 
 // The post effects (and their library) load only where they're used: not on phones.
@@ -46,18 +50,17 @@ const START = camQ?.length === 6
   ? { pos: [camQ[0], ground(camQ[0], camQ[2]) + camQ[1], camQ[2]] as [number, number, number], target: [camQ[3], ground(camQ[3], camQ[5]) + camQ[4], camQ[5]] as [number, number, number] }
   : { pos: [380, 520, 760] as [number, number, number], target: [0, 0, 60] as [number, number, number] };
 
-const SUN = new THREE.Vector3(-0.6, 0.42, 0.5).normalize();
-const focusAt = new THREE.Vector3();
 
 export interface Focus { x: number; z: number; dist: number }
 
 export function Realm({ focus, onPick, children }: { focus?: Focus; onPick: (house: number | 'capital') => void; children?: React.ReactNode }) {
-  // Phones start sharp and give up resolution when frames fall behind (and take it back when they recover).
-  const [dpr, setDpr] = useState(1.5);
+  // Start at the level's sharpness and give up resolution when frames fall behind (and take it back when they recover).
+  const [dpr, setDpr] = useState(Q.dpr);
   return (
-    <Canvas shadows dpr={LOW ? Math.min(dpr, devicePixelRatio) : [1, 1.5]} camera={{ fov: 42, near: 1, far: 6000, position: START.pos }} gl={{ antialias: LOW, stencil: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}>
+    <Canvas shadows dpr={dpr} camera={{ fov: 42, near: 1, far: 6000, position: START.pos }} gl={{ antialias: LOW, stencil: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}>
       <color attach="background" args={['#c9b79a']} />
-      {LOW && <PerformanceMonitor bounds={() => [42, 58]} flipflops={4} onDecline={() => setDpr((d) => Math.max(0.85, +(d - 0.25).toFixed(2)))} onIncline={() => setDpr((d) => Math.min(1.5, +(d + 0.25).toFixed(2)))} />}
+      {LOW && <PerformanceMonitor bounds={() => [42, 58]} flipflops={4} onDecline={() => setDpr((d) => Math.max(Q.dprMin, +(d - 0.25).toFixed(2)))} onIncline={() => setDpr((d) => Math.min(Q.dpr, +(d + 0.25).toFixed(2)))} />}
+      {!LOW && Q.dprMin < Q.dpr && <Sharpness dpr={dpr} set={setDpr} />}
       <Haze />
       <Outdoors><Sky sunPosition={SUN.clone().multiplyScalar(1000)} turbidity={4.5} rayleigh={2.2} mieCoefficient={0.004} mieDirectionalG={0.86} /></Outdoors>
       {/* Warm sun, cool sky fill, warm ground bounce: shadows go blue, never black. Indoors the fill drops away and the
@@ -83,6 +86,32 @@ export function Realm({ focus, onPick, children }: { focus?: Focus; onPick: (hou
   );
 }
 
+/** High quality only: hold full sharpness while the machine keeps up, and trade it for frames when it doesn't.
+ * Every few seconds it looks at the frame rate. Too slow: draw a step fewer pixels. If that step bought nothing, the
+ * slowness isn't the pixels (it's the machine's processor), so the step is taken back and the picture stays sharp. */
+function Sharpness({ dpr, set }: { dpr: number; set: (d: number) => void }) {
+  const s = useRef({ t: 0, n: 0, warm: 0, where: -1, before: 0, from: Q.dpr, tried: false, floor: Q.dprMin, good: 0, ups: 2 });
+  useFrame((_, dt) => {
+    const k = s.current;
+    if (document.hidden || dt > 0.25) { k.t = 0; k.n = 0; return; } // a hidden tab or a loading hitch says nothing
+    // A hall and the open land load the machine differently: what was learned in one doesn't hold in the other.
+    if (k.where !== play.inside) { k.where = play.inside; k.floor = Q.dprMin; k.tried = false; k.t = 0; k.n = 0; k.warm = Math.min(k.warm, 5); return; }
+    if (k.warm < 8) { k.warm += dt; return; }                        // shaders compile in the first seconds
+    k.t += dt; k.n++;
+    if (k.t < 3) return;
+    const fps = k.n / k.t;
+    k.t = 0; k.n = 0;
+    if (k.tried) {
+      k.tried = false;
+      if (fps < k.before * 1.12) { k.floor = k.from; set(k.floor); return; }
+    }
+    if (fps < 44 && dpr > k.floor + 0.01) { k.before = fps; k.from = dpr; k.tried = true; k.good = 0; set(Math.max(k.floor, +(dpr - (fps < 26 ? 0.5 : 0.25)).toFixed(2))); }
+    else if (fps > 57 && dpr < Q.dpr - 0.01 && k.ups > 0) { if (++k.good >= 6) { k.good = 0; k.ups--; set(Math.min(Q.dpr, +(dpr + 0.25).toFixed(2))); } }
+    else k.good = 0;
+  });
+  return null;
+}
+
 /** Everything outside the halls: hidden (not unmounted) while you are inside one. */
 export function Outdoors({ children }: { children: React.ReactNode }) {
   const inside = usePlay().inside >= 0;
@@ -90,38 +119,15 @@ export function Outdoors({ children }: { children: React.ReactNode }) {
 }
 
 function SkyFill() {
-  const inside = usePlay().inside >= 0;
+  const hall = usePlay().inside, inside = hall >= 0;
   const scene = useThree((s) => s.scene);
+  const mood = inside ? moodOf(hall) : undefined;
   useEffect(() => {
     scene.environmentIntensity = inside ? 0.06 : 0.3;
-    scene.background = new THREE.Color(inside ? '#120d0a' : '#c9b79a');
-  }, [inside, scene]);
-  return <hemisphereLight args={inside ? ['#7d7468', '#22180f', 0.12] : ['#b8c8dc', '#6b5a3e', 0.85]} />;
-}
-
-/** A low golden sun whose shadow box follows the camera's target, so shadows stay sharp up close. */
-function Sunlight() {
-  const light = useRef<THREE.DirectionalLight>(null);
-  const controls = useThree((s) => s.controls) as unknown as MapControlsImpl | null;
-  const frame = useRef(0);
-  useFrame(({ camera, gl }) => {
-    const l = light.current;
-    if (!l) return;
-    // In play the shadow box rides with you and stays tight, so every fence post and face gets a crisp shadow.
-    // Far out on the map, only tiny figures move: redraw the shadow map every third frame.
-    const playing = play.mode === 'play';
-    const t = playing ? focusAt.set(me.x, 0, me.z) : controls?.target ?? focusAt.set(0, 0, 0);
-    const far = !playing && camera.position.distanceTo(t) > 450;
-    gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.needsUpdate = !far || frame.current++ % 3 === 0;
-    const span = playing ? (play.driving ? 150 : 95) : THREE.MathUtils.clamp(camera.position.distanceTo(t) * 0.9, 120, 1100);
-    l.position.copy(t).addScaledVector(SUN, 1200);
-    l.target.position.copy(t);
-    l.target.updateMatrixWorld();
-    const cam = l.shadow.camera;
-    if (Math.abs(cam.right - span) > 5) { cam.left = -span; cam.right = span; cam.top = span; cam.bottom = -span; cam.updateProjectionMatrix(); }
-  });
-  return <directionalLight ref={light} color="#ffd29a" intensity={3.3} castShadow shadow-mapSize={LOW ? [1536, 1536] : [4096, 4096]} shadow-bias={-0.0004} shadow-normalBias={0.6} shadow-camera-far={3000} />;
+    scene.background = new THREE.Color(mood ? mood.fog : '#c9b79a').multiplyScalar(mood ? 0.7 : 1);
+  }, [inside, mood, scene]);
+  // Each hall has its own fill (rooms.ts MOODS): cold blue off the ice, green in the marsh, almost none at the forge.
+  return <hemisphereLight key={hall} args={mood ? [mood.sky, mood.ground, mood.fill] : ['#b8c8dc', '#6b5a3e', 0.85]} />;
 }
 
 /** The realm's one wind (wind.ts) and the sound of where you stand (ambience.ts), wound on with the frame clock. */
@@ -228,7 +234,8 @@ function Haze() {
   const scene = useThree((s) => s.scene);
   const { mode, inside } = usePlay();
   useEffect(() => {
-    scene.fog = inside >= 0 ? new THREE.Fog('#1a130e', 45, 240) : mode === 'play' ? new THREE.Fog('#d8c6a6', 90, 1150) : new THREE.Fog('#c9b49a', 700, 2600);
+    const m = inside >= 0 ? moodOf(inside) : undefined;
+    scene.fog = m ? new THREE.Fog(m.fog, m.near, m.far) : mode === 'play' ? new THREE.Fog('#d8c6a6', 90, 1150) : new THREE.Fog('#c9b49a', 700, 2600);
   }, [scene, mode, inside]);
   return null;
 }

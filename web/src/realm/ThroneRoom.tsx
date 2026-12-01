@@ -4,10 +4,9 @@
 // lit from behind by a great rose window. Built in the room's own frame (x across, z toward the door, y up) and placed
 // off the map at the room's origin, like the keeps' halls and the Library.
 import { useMemo } from 'react';
-import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
-import AVG from './texAvg.json';
-import { triplanar } from './materials.ts';
+import { tri } from './materials.ts';
+import { useSurfaces } from './surfaces.ts';
 import { addBox, addCircle } from './collide.ts';
 import { HOUSES } from './layout.ts';
 import { FireLight, Flames, type FlameSpot } from './fire.tsx';
@@ -195,13 +194,11 @@ function HouseBanners() {
 }
 
 function Shell() {
-  const [rock] = useTexture(['/tex/rock.jpg']);
+  const [rock] = useSurfaces('stone');
   const built = useShell();
   const rose = useMemo(() => roseTexture(), []);
   const mats = useMemo(() => {
-    rock.wrapS = rock.wrapT = THREE.MirroredRepeatWrapping; rock.colorSpace = THREE.SRGBColorSpace; rock.anisotropy = 4; rock.needsUpdate = true;
-    const A = AVG as Record<string, number[]>;
-    const stone = masonry(triplanar(rock, A.rock, 0.45, '#ffffff', true, 0.7), 0.5);
+    const stone = masonry(tri(rock, 0.45, '#ffffff', true, 0.7), 0.5);
     const floor = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }); // polished flags
     const plain = (rough: number, metal = 0) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal });
     return { stone, floor, dark: plain(0.95), iron: plain(0.5, 0.6), cloth: plain(0.85), gold: plain(0.3, 0.8) };

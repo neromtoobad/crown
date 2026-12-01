@@ -7,7 +7,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { ground } from './heights.ts';
 import { Props, type Place } from './Props.tsx';
 import { ROOKERY } from './Market.tsx';
-import { triplanar } from './materials.ts';
+import { tri } from './materials.ts';
+import { useSurfaces } from './surfaces.ts';
 import { useTexture } from '@react-three/drei';
 import AVG from './texAvg.json';
 import { bridgeGeometry } from './bridges.ts';
@@ -196,10 +197,9 @@ export function Buildings({ fallen = [] as number[] }) {
     return { stone: merge(stone), roofs: merge(roofs), gold: merge(gold), dome: merge(dome), slate: merge(slate), dark: merge(dark), poles, kit, nearFlags, nearBanners };
   }, []);
 
-  const rock = useTexture('/tex/rock.jpg');
+  const [rock] = useSurfaces('stone');
   const mats = useMemo(() => {
-    rock.wrapS = rock.wrapT = THREE.MirroredRepeatWrapping; rock.colorSpace = THREE.SRGBColorSpace; rock.needsUpdate = true;
-    const stoneM = triplanar(rock, (AVG as Record<string, number[]>).rock, 0.12, '#b3a792', true);
+    const stoneM = tri(rock, 0.12, '#b3a792', true, 1, 0.8);
     stoneM.vertexColors = false;
     return { stone: stoneM };
   }, [rock]);

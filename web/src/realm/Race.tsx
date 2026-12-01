@@ -9,7 +9,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { setBeasts } from './collide.ts';
 import { ground } from './heights.ts';
 import { HIPPODROME, HOUSES } from './layout.ts';
-import { surfaced, triplanar } from './materials.ts';
+import { surfaced, tri, triplanar } from './materials.ts';
+import { useSurfaces } from './surfaces.ts';
 import { NearBanners, NearFlags, type Cloth } from './NearCloth.tsx';
 import { NEAR_GREEN, clothMaterial, stripTexture } from './near.ts';
 import AVG from './texAvg.json';
@@ -73,11 +74,12 @@ export function Arena() {
     const postsG = merge([-L / 2 + 6, L / 2 - 6].flatMap((x) => [-1, 0, 1].map((k) => new THREE.ConeGeometry(0.7, 6, 8).translate(x + k * 1.2, 4.6, k * 0.6))));
     return { stone: merge(st), sand: sandG, posts: postsG };
   }, []);
-  const [rock, sandT] = useTexture(['/tex/rock.jpg', '/tex/sand.jpg']);
+  const [sandT] = useTexture(['/tex/sand.jpg']);
+  const [rock] = useSurfaces('stone');
   const mats = useMemo(() => {
-    for (const t of [rock, sandT]) { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }
+    sandT.wrapS = sandT.wrapT = THREE.MirroredRepeatWrapping; sandT.colorSpace = THREE.SRGBColorSpace; sandT.needsUpdate = true;
     const A = AVG as Record<string, number[]>;
-    const s = triplanar(rock, A.rock, 0.12, '#bfb19a', true); s.vertexColors = false;
+    const s = tri(rock, 0.12, '#bfb19a', true, 1, 0.8); s.vertexColors = false;
     const d = triplanar(sandT, A.sand, 0.1, '#cdb183'); d.vertexColors = false;
     return { stone: s, sand: d };
   }, [rock, sandT]);
@@ -295,6 +297,7 @@ export function runnerWorld(ru: Runner, out: { x: number; y: number; z: number; 
   out.x = AX + pt.x * c + pt.z * sn; out.z = AZ - pt.x * sn + pt.z * c; out.y = ARENA_Y; out.yaw = pt.yaw + HIPPODROME.rot;
   return out;
 }
+
 
 function Teams() {
   const gltf = useGLTF('/env/horse.glb');

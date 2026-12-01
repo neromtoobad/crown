@@ -6,7 +6,7 @@
 import { useSyncExternalStore, type FC } from 'react';
 import { ledger, note, pay, playBurn, spend } from '../realm/ledger.ts';
 import { emitPlay, hush, hushed, isAction, play, takePressed } from '../realm/play.ts';
-import { LIBRARY, hallHouse, roomOf, type GameId, type Room } from '../realm/rooms.ts';
+import { LIBRARY, THRONE_ROOM, hallHouse, roomOf, type GameId, type Room } from '../realm/rooms.ts';
 import { JUDGED, LIB_STAKE, enterHall, entryOf, finishHall, hallSeed, held, join, joinedHouse, library, type Library } from '../chain/game.ts';
 import { hallPlay } from './seeded.ts';
 import { sting } from '../realm/sound.ts';
@@ -77,7 +77,8 @@ const freeUsed = (): number[] => { try { return JSON.parse(localStorage.getItem(
 /** Walk up to a hall's game and press E: the intro card. */
 export function startGame(house: number) {
   const room = roomOf(house);
-  if (!gameDef(room.game)) return;
+  // The throne hall has no game of its own.
+  if (house === THRONE_ROOM || !gameDef(room.game)) return;
   session.room = room; session.phase = 'intro'; session.result = undefined; session.error = '';
   // The house stands you your first round on the practice purse. On gold every round is a real burn.
   session.free = !onChain() && !freeUsed().includes(house);

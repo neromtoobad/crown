@@ -1,6 +1,7 @@
 // The HUD for play mode: taking a seat, the "E" prompt, the controls, your purse, and the panel behind each place.
 import { useEffect, useState } from 'react';
 import { BODIES, openPanel, pause, play, practise, setMode, takeSeat, usePlay, type Prompt } from './realm/play.ts';
+import { QUALITIES, QUALITY, QUALITY_NAME, setQuality } from './realm/quality.ts';
 import { HOUSES } from './realm/layout.ts';
 import { PRACTICE_CLAIM, fmt, ledger } from './realm/ledger.ts';
 import { live, setWatch, useRace, laneLen, laneR, M, MID, standings } from './realm/race.ts';
@@ -361,6 +362,8 @@ function Pause() {
         <button onClick={() => { pause(false); openMap(true); }}>Map of Vael</button>
         <button onClick={() => setMode('map')}>Leave for the realm view</button>
         <button onClick={() => { setMusic(!music); setMusicState(!music); }}>Music: {music ? 'on' : 'off'}</button>
+        <button onClick={() => setQuality(QUALITIES[(QUALITIES.indexOf(QUALITY) + 1) % QUALITIES.length])}>Picture: {QUALITY_NAME[QUALITY]}</button>
+        <p className="pause-note">{QUALITY === 'low' ? 'Low: lightest, for phones and older machines.' : QUALITY === 'high' ? 'High: full sharpness, eased off by itself if the game runs slow.' : 'Ultra: full sharpness always, finest shadows. Needs a strong graphics card.'} Changing it reloads the game; your seat and purse are kept.</p>
         <dl>
           <dt>{TOUCH ? 'Left thumb' : 'W A S D'}</dt><dd>walk · {TOUCH ? 'push to the edge' : 'Shift'} to run</dd>
           <dt>{TOUCH ? 'Use' : 'E'}</dt><dd>talk, trade, take the reins, step down</dd>
