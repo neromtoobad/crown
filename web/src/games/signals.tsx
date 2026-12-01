@@ -72,7 +72,7 @@ export function Sea({ y = -1, size = 4000, center = [0, 0] as [number, number], 
         vec3 n = normalize(vec3(-hx * chop, 1.0, -hz * chop));
         vec3 v = normalize(vW - cameraPosition);
         vec3 r = reflect(v, n);
-        float fres = pow(1.0 - max(dot(-v, n), 0.0), 3.0);
+        float fres = pow(clamp(1.0 - dot(-v, n), 0.0, 1.0), 3.0); // clamped: rounding can push it below 0, and pow() of that is NaN
         float sd = max(dot(r, sun), 0.0);
         float glint = (pow(sd, 260.0) * 9.0 + pow(sd, 18.0) * 0.45) * shine;
         vec3 skyR = mix(horizon, vec3(0.22, 0.22, 0.34), clamp(r.y * 2.0, 0.0, 1.0));
@@ -364,7 +364,7 @@ function Lighthouse({ beam }: { beam: React.RefObject<THREE.Group> }) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
     uniforms: { k: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform float k; varying vec2 vUv; void main(){ float a = pow(vUv.y, 2.2) * 0.22 * k * smoothstep(0.0, 0.25, min(vUv.x, 1.0 - vUv.x) * 2.0); gl_FragColor = vec4(vec3(1.0, 0.86, 0.55) * a, a); }',
+    fragmentShader: 'uniform float k; varying vec2 vUv; void main(){ float a = pow(clamp(vUv.y, 0.0, 1.0), 2.2) * 0.22 * k * smoothstep(0.0, 0.25, min(vUv.x, 1.0 - vUv.x) * 2.0); gl_FragColor = vec4(vec3(1.0, 0.86, 0.55) * a, a); }',
   }), []);
   return (
     <group position={LIGHTHOUSE}>

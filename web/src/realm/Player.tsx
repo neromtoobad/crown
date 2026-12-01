@@ -63,7 +63,8 @@ const G = 34, LIFT = 19, TIP = 22.5, TIP_T = 0.7, CRASH = 16, LIE = 1.5, UP = 2.
 /** How rough each ground is under a wheel (the height of its ruts and tussocks), and how well the wheels grip it. */
 const RUTS: Record<Surface, number> = { dirt: 0.05, grass: 0.075, stone: 0.012 };
 const GRIP: Record<Surface, number> = { dirt: 9, grass: 6.5, stone: 8 };
-const rut = (x: number, z: number) => Math.sin(x * 1.9 + z * 0.7) * Math.sin(z * 2.2 - x * 0.5) * 0.6 + Math.sin(x * 4.3 + z * 3.9) * 0.4;
+/** 0 to 1: bumps rise above the ground, never dig into it (so the wheels never sink). */
+const rut = (x: number, z: number) => 0.5 + 0.5 * (Math.sin(x * 1.9 + z * 0.7) * Math.sin(z * 2.2 - x * 0.5) * 0.6 + Math.sin(x * 4.3 + z * 3.9) * 0.4);
 /** Down with a bounce: for the car landing on its side. */
 const bounceOut = (t: number) => (t < 0.7 ? (t / 0.7) ** 2 : 1 - Math.sin(((t - 0.7) / 0.3) * Math.PI) * 0.08);
 const horseDummy = new THREE.Object3D();

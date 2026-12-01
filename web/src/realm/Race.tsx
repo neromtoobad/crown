@@ -190,18 +190,32 @@ function Crowd() {
   return <instancedMesh ref={ref} args={[geo, mat, spots.length]} castShadow={false} receiveShadow frustumCulled={false} />;
 }
 
-/** Split the horse into legs, tail and head once, and add the attributes the gallop shader reads. */
+/** Split the horse into legs, tail and head once, and add the attributes the gallop shader reads.
+ * The model is one welded mesh, so each triangle is given to one part only (vertices are unshared first): a triangle
+ * with corners in two parts that move apart, say a hind leg and the lifting tail, would stretch into a dark blade. */
 export function rigHorse(src: THREE.BufferGeometry) {
-  const g = src.clone();
+  const g = src.index ? src.toNonIndexed() : src.clone();
   const p = g.attributes.position;
   const n = p.count, leg = new Float32Array(n), w = new Float32Array(n), k = new Float32Array(n);
   const ss = (a: number, b: number, x: number) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-  for (let i = 0; i < n; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (z < -0.8 && y < 0.32) { leg[i] = 5; w[i] = ss(0.3, 0.02, y); }
-    else if (z > 0.08 && z < 0.5 && y < 0.02) { leg[i] = x > 0 ? 3 : 4; w[i] = ss(-0.02, -0.22, y); k[i] = ss(-0.42, -0.52, y); }
-    else if (z > -0.8 && z < -0.42 && y < 0.06) { leg[i] = x > 0 ? 1 : 2; w[i] = ss(0.04, -0.2, y); k[i] = ss(-0.4, -0.52, y); }
-    else if (z > 0.42 && y > -0.05) { leg[i] = 6; w[i] = ss(0.42, 0.62, z); }
+  const part = (x: number, y: number, z: number) =>
+    z < -0.8 && y < 0.32 && y > -0.55 && Math.abs(x) < 0.085 ? 5 // the tail hangs on the centre line; behind it at the side is the back of a hock
+    : z > 0.08 && z < 0.5 && y < 0.02 ? (x > 0 ? 3 : 4)
+    : z < -0.42 && y < 0.06 ? (x > 0 ? 1 : 2)
+    : z > 0.42 && y > -0.05 ? 6 : 0;
+  for (let t = 0; t < n; t += 3) {
+    // The triangle's part: what most of its corners are; with no majority, the one at its centre.
+    const a = part(p.getX(t), p.getY(t), p.getZ(t)), b = part(p.getX(t + 1), p.getY(t + 1), p.getZ(t + 1)), c = part(p.getX(t + 2), p.getY(t + 2), p.getZ(t + 2));
+    const l = a === b || a === c ? a : b === c ? b
+      : part((p.getX(t) + p.getX(t + 1) + p.getX(t + 2)) / 3, (p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3, (p.getZ(t) + p.getZ(t + 1) + p.getZ(t + 2)) / 3);
+    for (let i = t; i < t + 3; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      leg[i] = l;
+      if (l === 5) w[i] = ss(0.3, 0.02, y);
+      else if (l === 3 || l === 4) { w[i] = ss(-0.02, -0.22, y); k[i] = ss(-0.42, -0.52, y); }
+      else if (l === 1 || l === 2) { w[i] = ss(0.04, -0.2, y); k[i] = ss(-0.4, -0.52, y); }
+      else if (l === 6) w[i] = ss(0.42, 0.62, z);
+    }
   }
   g.setAttribute('aLeg', new THREE.BufferAttribute(leg, 1));
   g.setAttribute('aW', new THREE.BufferAttribute(w, 1));
@@ -228,11 +242,18 @@ void gallop(inout vec3 p, inout vec3 n) {
     mat3 m = rx((nod + dip) * aW);
     p = pv + m * (p - pv); n = m * n; return;
   }
-  if (aLeg > 4.5) { // the tail: streams out at speed, hangs and swishes when still
+  if (aLeg > 4.5) { // the tail: hangs and swishes when still; on the move it lifts at the root and the hair trails
     vec3 pv = vec3(0., 0.3, -0.84);
-    float swish = 0.18 * sin(ph * 0.5) * aStride + still * 0.3 * sin(ph * 1.3) * smoothstep(-0.2, 0.6, sin(ph * 0.23));
-    mat3 m = rz(swish * aW) * rx((0.55 * run + 0.12 * sin(ph)) * aStride * aW);
-    p = pv + m * (p - pv); n = m * n; return;
+    // How far down the tail this point is (0 at the root, 1 at the tip): it bends along its length like hair, not
+    // as one stiff blade, and draws up shorter at speed so it never sweeps the hocks.
+    float along = clamp((pv.y - p.y) / 1.0, 0., 1.);
+    float move = clamp(aGait - 1., 0., 2.) * 0.5;
+    vec3 q = p - pv;
+    q.y *= 1. - 0.3 * move * along;
+    float swish = (0.1 * sin(ph * 0.5) * aStride + still * 0.3 * sin(ph * 1.3) * smoothstep(-0.2, 0.6, sin(ph * 0.23))) * (0.4 + 0.6 * along);
+    float lift = (0.5 * move + 0.05 * sin(ph)) * aStride * (0.45 + 0.55 * along);
+    mat3 m = rz(swish * aW) * rx(lift * aW);
+    p = pv + m * q; n = m * n; return;
   }
   bool fore = aLeg > 2.5;
   int i = int(aLeg + 0.5) - 1; // 0 hind R, 1 hind L, 2 fore R, 3 fore L

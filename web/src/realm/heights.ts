@@ -142,3 +142,16 @@ export function sampleH(x: number, z: number) {
   return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
 }
 export const ground = (x: number, z: number) => Math.max(0.5, sampleH(x, z));
+/** The highest the drawn ground can be at (x, z): the land mesh splits each cell into two triangles, which can sit a
+ * little above the smooth (bilinear) ground walkers use. Either split, whichever is higher. For laying things on top
+ * of the mesh (the roads) without the land showing through. */
+export function groundTop(x: number, z: number) {
+  const g = heightGrid();
+  const fx = Math.min(GRID - 1e-4, Math.max(0, (x / SIZE + 0.5) * GRID)), fz = Math.min(GRID - 1e-4, Math.max(0, (z / SIZE + 0.5) * GRID));
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, W = GRID + 1;
+  const a = g[j * W + i], b = g[j * W + i + 1], c = g[(j + 1) * W + i], d = g[(j + 1) * W + i + 1];
+  // Split along a–d, or along b–c.
+  const t1 = u > v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u;
+  const t2 = u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  return Math.max(0.5, t1, t2, sampleH(x, z));
+}

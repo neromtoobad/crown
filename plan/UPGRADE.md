@@ -177,6 +177,14 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
       - There's no splash in the rain, only less dust.
       - Right after a crash against a wall, the camera can be cramped up against it.
     - **Files:** `web/src/realm/Player.tsx`, `Dust.tsx`, `sound.ts`, `play.ts`, `ride.ts`.
+  - **Fixes from play-testing, done on 1 Dec (local, not live yet):**
+    - **Wheels sank into the road.** The road was drawn lifted above the ground it follows, but wheels, hooves and feet stand on the ground itself, so they all sank into the road. Now the road lies flat on the land, so they all stand on it. The ruts only rise above the ground, never dig into it.
+      - Tested: wheels on a straight country road, parked and at a gallop, touch the road surface. Four stretches of road seen from above, on hills and flats, show no ground showing through.
+    - **Black blades on the horses' hind legs.** The horse model is one piece, and the game splits it into body, legs, tail and head to move them. The backs of the hind legs were counted as tail, and some triangles were shared between a hind leg and the tail. When the tail lifted and the leg swung, those triangles stretched into dark blades. Now only the hair on the centre line counts as tail, and each triangle belongs to one part only. The tail also hangs a little shorter and trails out behind at a gallop.
+      - Tested: side views at a gallop (four frames) and standing show only legs and a tail. Applies to every horse: your team, races, carts and the Watch.
+    - **Half the screen went black in the first mission (Lantern Signals).** One pixel of the lighthouse beam came out as a non-number, and the glow pass (bloom) spread it into a black block that grew as the beam swept round. It only happened at High and Ultra quality; Low has no glow pass. Now the beam's value is kept in range, and so is the same kind of value in the sea.
+      - Tested: Lantern Signals at High and Ultra shows the sea, ships and lamps the whole round. All eight other hall games played at High draw in every quarter of the screen.
+    - **Files:** `web/src/realm/Roads.tsx`, `heights.ts`, `Player.tsx`, `Race.tsx`; `web/src/games/signals.tsx`.
 - **Sound.** Town noise, hooves, shouts, and minstrels playing while you ride.
 
 ### 6. A simple brawl (optional, later)
