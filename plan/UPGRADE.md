@@ -154,7 +154,7 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
     - **Test flag:** `?noshops` leaves the signs and doors out.
     - **Files:** `web/src/realm/shops.ts`, `Shops.tsx`, `rooms.ts`, `places.ts`, `act.ts`, `Hall.tsx`, `Player.tsx`, `Watch.tsx`; `web/src/App.tsx`, `ShopPanel.tsx`, `PlayHud.tsx`, `Radar.tsx`, `StoryHud.tsx`, `styles.css`.
 - **Driving that feels good.** The chariot leans, bounces, kicks up dust, and can crash and tip.
-  - **Done on 1 Dec (local, not live yet):** your chariot now handles like a light two-wheeled car behind two horses.
+  - **Done on 1 Dec (live):** your chariot now handles like a light two-wheeled car behind two horses.
     - **Bounce:** each wheel rides its own ground: the ruts of the road, the tussocks of a field (rougher than the road), the lip of a bridge. At speed it leaves the ground off a crest and lands with a jolt, a thud and a puff of dust. The car sways on its straps a moment after.
     - **Lean:** the car leans out in a turn, more the faster you take it. At top speed with the reins hard over, the inside wheel comes up off the ground and the timber creaks.
     - **Tipping over:** crack the whip and throw it round a tight turn, and it rides up on one wheel. Hold the turn just under a second and over it goes onto its side. It goes over sooner on rough grass. Ease off in time and it drops back onto both wheels.
