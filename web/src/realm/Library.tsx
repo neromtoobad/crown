@@ -263,8 +263,8 @@ export function LibraryScene() {
         {def && <def.Station room={r} />}
       </group>
       <Standing url="/models/peasant-m.glb" kind="lord" name="Hobb Quillon" theirs="the Library" spots={[[0, -3.15, 0, 0]]} scale={2.3} tint="#6a4a7a" />
-      <Standing url="/models/peasant-f.glb" kind="woman" name="Claude, a scribe" theirs="the Library" spots={[SCRIBES.claude]} tint="#b5603f" />
-      <Standing url="/models/peasant-m.glb" kind="man" name="Codex, a scribe" theirs="the Library" spots={[SCRIBES.codex]} tint="#33363d" />
+      <Standing url="/models/peasant-f.glb" kind="woman" name="Claude, a scribe" theirs="the Library" spots={[SCRIBES.claude]} tint="#b5603f" does={["chat", "idle", "talk"]} />
+      <Standing url="/models/peasant-m.glb" kind="man" name="Codex, a scribe" theirs="the Library" spots={[SCRIBES.codex]} tint="#33363d" does={["idle2", "chat", "idle"]} />
     </>
   );
 }

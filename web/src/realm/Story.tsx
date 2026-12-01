@@ -2,6 +2,7 @@
 // and a beam of light over wherever the current objective is. Also steps the story every frame.
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Mover, useMoves } from './moves.ts';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -74,8 +75,6 @@ function GiverFigure({ giver, open, mats, ringMat }: { giver: Giver; open: boole
     const o = cloneSkinned(gltf.scene);
     o.scale.setScalar(2.2);
     o.traverse((x) => { if ((x as THREE.Mesh).isMesh) { x.castShadow = true; x.frustumCulled = false; } });
-    const clip = gltf.animations[0];
-    if (clip) { const mx = new THREE.AnimationMixer(o); const a = mx.clipAction(clip); a.play(); a.time = clip.duration * 0.02; mx.update(0); }
     o.position.set(fx, walkY(fx, fz), fz);
     o.rotation.y = giver.face;
     // A Warden's colours, so two who share a figure don't look alike.
@@ -97,9 +96,13 @@ function GiverFigure({ giver, open, mats, ringMat }: { giver: Giver; open: boole
   const plate = useMemo(() => nameplate(giver), [giver]);
   const plateRef = useRef<THREE.Sprite>(null);
   useEffect(() => { crowd.add(obj); return () => { crowd.delete(obj); }; }, [obj]);
-  const breathe = useRef(0);
+  // A Warden idles, and talks with their hands while their errand is open and you are near.
+  const clips = useMoves();
+  const mover = useMemo(() => { const m = new Mover(new THREE.AnimationMixer(obj), obj, clips); m.play('idle', 0, false, Math.random()); return m; }, [obj, clips]);
   useFrame((_, dt) => {
-    breathe.current += dt; obj.scale.y = 2.2 * (1 + Math.sin(breathe.current * 1.7) * 0.006);
+    const near = open && Math.hypot(me.x - fx, me.z - fz) < 14;
+    mover.play(near ? 'talk' : 'idle', 0.6);
+    mover.mixer.update(Math.min(dt, 0.1));
     // The nameplate shows when you're close enough to talk.
     const p = plateRef.current;
     if (p) { const d = Math.hypot(me.x - fx, me.z - fz); p.visible = d < 60 && play.inside < 0; (p.material as THREE.SpriteMaterial).opacity = Math.min(1, (60 - d) / 15); }

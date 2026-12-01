@@ -79,6 +79,17 @@ This is step 1 of POLISH.md, done for every character.
 - You get a proper run, and a standing pose in the chariot.
 - Horses that move like horses: walk, trot, gallop, and an idle with head and tail.
 
+**Done on 1 Dec (local, not live yet):**
+
+- **One move set for everyone.** All eleven characters share one skeleton, so a single file of 15 moves (`web/public/models/moves.glb`, about 1 MB) works for every one of them. Bought from Higgsfield's rigging library for 120 credits (pilot 8 + 14 moves × 8), logged in `plan/CREDITS.log`. Moves: idle (0), idle2 (11), run (14), talk (313), chat (56), sit (33), sitDrink (343), drink (342), cheer (303), knockDown (187), getUp (344), angry (51), guard (336), bow (41), warm (318). `tools/merge_moves.py` merges them; `web/src/realm/moves.ts` plays them with smooth blends.
+- **In the halls:** guards stand watch and shift their weight; hall folk warm their hands, drink, chat and talk with their hands, each on their own loop. The lord turns to face you as you come near, bows the first time, then talks.
+- **On the road:** travellers who stop idle instead of freezing mid-step, and dodge at a run. Hit one with the chariot at speed and they are thrown down, lie there, get up and shout at you, then go on their way.
+- **You:** stand, walk and run blend by speed. In the chariot you stand braced and lean into the speed.
+- **The race:** lords stand in their chariots shifting their weight, and the winner cheers. The Wardens who give story errands idle, and talk with their hands while their errand is open and you are near.
+- **Horses:** four gaits in the horse shader, picked by speed: standing (head dips now and then, tail swishes), walk (one foot at a time), trot (diagonal pairs) and gallop. Used by the race teams and your chariot.
+
+**Still open in step 4:** sit and sitDrink are bought but not used yet (they need benches placed in the halls); cheer is used only by the race winner; work moves (hammer, sweep, carry) and cower were not bought; the lord bows and talks from the dais but doesn't walk down to you.
+
 ### 5. A living world, the GTA part (big)
 
 Built in our own medieval world. Each line stands alone, so we can ship them one at a time.

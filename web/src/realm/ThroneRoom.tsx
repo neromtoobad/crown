@@ -237,7 +237,7 @@ export function ThroneRoomScene() {
       <group position={[R.x, 0, R.z]}>
         <Shell />
       </group>
-      <Standing url="/models/soldier.glb" kind="soldier" name="A guard of the Ashen Throne" spots={[[-6.5, STAIR_Z + 1.5, 0, 0], [6.5, STAIR_Z + 1.5, 0, 0], [-4.6, R.d / 2 - 3, Math.PI, 0], [4.6, R.d / 2 - 3, Math.PI, 0]]} />
+      <Standing url="/models/soldier.glb" kind="soldier" name="A guard of the Ashen Throne" spots={[[-6.5, STAIR_Z + 1.5, 0, 0], [6.5, STAIR_Z + 1.5, 0, 0], [-4.6, R.d / 2 - 3, Math.PI, 0], [4.6, R.d / 2 - 3, Math.PI, 0]]} does={["guard", "idle", "guard", "idle2"]} />
     </>
   );
 }

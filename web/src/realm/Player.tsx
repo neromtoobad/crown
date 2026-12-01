@@ -9,8 +9,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { walkY } from './bridges.ts';
 import { crowd, driven, free, leafy, moveBody, nearestFree, setBeasts, solid } from './collide.ts';
 import { HOUSES } from './layout.ts';
-import { HORSE_SCALE, WHEEL_X, chariotMats, horseDepth, horseMaterial, rigHorse, runnerWorld, useChariotGeo } from './Race.tsx';
-import { M, live, setWatch } from './race.ts';
+import { HORSE_SCALE, WHEEL_X, chariotMats, horseBob, horseDepth, horseGait, horseMaterial, rigHorse, runnerWorld, useChariotGeo } from './Race.tsx';
+import { M, MID, live, setWatch } from './race.ts';
 import { raceKey } from './drive.ts';
 import { emitPlay, keys, me, openPanel, pause, play, stick, takePressed, usePlay, type Seat, hushed, isAction, TOUCH, myWidth } from './play.ts';
 import { nextLine, story } from './missions.ts';
@@ -18,6 +18,8 @@ import { mapOpen, openMap } from '../Radar.tsx';
 import { crackWhip, hoof, step, whinny } from './sound.ts';
 import { surfaceAt } from './ambience.ts';
 import { speakAs } from './barks.ts';
+import { knockDown } from './People.tsx';
+import { fitHips, useMoves } from './moves.ts';
 import { findPlace } from './places.ts';
 import { act } from './act.ts';
 
@@ -57,6 +59,7 @@ export function PlayerWorld() {
 /** A rigged body with poses we can blend: neutral (feet together), the walk, and a wider run. */
 function useBody(url: string) {
   const gltf = useGLTF(url);
+  const clips = useMoves();
   return useMemo(() => {
     const obj = cloneSkinned(gltf.scene);
     obj.scale.setScalar(2.2);
@@ -83,8 +86,12 @@ function useBody(url: string) {
     action.time = best; mixer.update(0);
     const neutral = new Map(bones.map((bn) => [bn, { q: bn.quaternion.clone(), p: bn.position.clone() }]));
     const limbs = LIMBS.map(byName).filter(Boolean) as THREE.Bone[];
-    return { obj, mixer, action, bones, neutral, limbs, spine: byName('Spine01') ?? byName('Spine'), hips: byName('Hips') };
-  }, [gltf]);
+    // Standing and running are moves of their own, blended with the walk by speed (see the frame loop).
+    const hipsY = byName('Hips')?.position.y ?? 96.787;
+    const own = (n: string) => { const c = clips.get(n); if (!c) return undefined; const a = mixer.clipAction(fitHips(c, hipsY)); a.play(); a.setEffectiveWeight(0); return a; };
+    const idle = own('idle'), run = own('run');
+    return { obj, mixer, action, idle, run, bones, neutral, limbs, spine: byName('Spine01') ?? byName('Spine'), hips: byName('Hips') };
+  }, [gltf, clips]);
 }
 
 const tq = new THREE.Quaternion(), tv = new THREE.Vector3();
@@ -141,9 +148,10 @@ function Player({ seat }: { seat: Seat }) {
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((ob) => { if ((ob as THREE.Mesh).isMesh && !mesh) mesh = ob as THREE.Mesh; });
     const geo = rigHorse(mesh!.geometry.clone().applyMatrix4(mesh!.matrixWorld));
-    const cycle = new THREE.InstancedBufferAttribute(new Float32Array(2), 1), stride = new THREE.InstancedBufferAttribute(new Float32Array(2), 1);
-    geo.setAttribute('aCycle', cycle); geo.setAttribute('aStride', stride);
-    return { geo, mat: horseMaterial(mesh!.material as THREE.MeshStandardMaterial), depth: horseDepth(), cycle, stride, ...chariot };
+    const att = () => new THREE.InstancedBufferAttribute(new Float32Array(2), 1);
+    const cycle = att(), stride = att(), gaits = att();
+    geo.setAttribute('aCycle', cycle); geo.setAttribute('aStride', stride); geo.setAttribute('aGait', gaits);
+    return { geo, mat: horseMaterial(mesh!.material as THREE.MeshStandardMaterial), depth: horseDepth(), cycle, stride, gaits, ...chariot };
   }, [gltf]);
   const carMats = useMemo(() => chariotMats(chariot, house.colors[0]), [chariot, house]);
   const horses = useRef<THREE.InstancedMesh>(null);
@@ -242,7 +250,9 @@ function Player({ seat }: { seat: Seat }) {
       for (const [off, rad] of CAR_BODY) {
         const px = c.x + hx * off, pz = c.z + hz * off;
         // People are as solid as walls to it: they leap aside (below), and whoever can't brings the team up short.
-        const r = moveBody(px, pz, fx, fz, rad, true, 'car');
+        // Unless it is going at a fair lick: then they go down under the horses, and the team carries on.
+        let r = moveBody(px, pz, fx, fz, rad, true, 'car');
+        if (r.who && Math.abs(c.v) > 9 && knockDown(r.who, now)) { shake.current = Math.max(shake.current, 0.35); r = moveBody(px, pz, fx, fz, rad, true, 'car'); }
         if (r.hit || r.who) { hitAny = true; fx = r.x - px; fz = r.z - pz; }
       }
       // Scraping along a wall keeps the speed you actually make along it; driving into one stops you.
@@ -326,7 +336,18 @@ function Player({ seat }: { seat: Seat }) {
     // The limbs settle into the stand and swing out into the run over a few frames, never in one.
     anim.amp = play.driving ? 0 : anim.amp + (ampWant - anim.amp) * (1 - Math.exp(-dt * (ampWant < anim.amp ? 11 : 16)));
     const amp = anim.amp < 0.004 ? 0 : anim.amp;
-    pose(body, amp, sp > WALK ? 0.22 * Math.min(1, (sp - WALK) / 4) : 0, play.driving ? 0 : Math.sin(now * 1.6) * 0.012 * Math.max(0, 1 - amp * 3));
+    if (body.idle && body.run) {
+      // Three moves blended by speed: standing (an idle that breathes and shifts its weight), the walk, the run.
+      // In the chariot you stand.
+      const runW = THREE.MathUtils.smoothstep(amp, 1.05, 1.5), walkW = Math.min(1, amp) * (1 - runW);
+      body.action.setEffectiveWeight(walkW);
+      body.run.setEffectiveWeight(runW);
+      body.idle.setEffectiveWeight(Math.max(0, 1 - walkW - runW));
+      body.run.timeScale = THREE.MathUtils.clamp(sp / 10, 0.8, 1.4);
+      body.spine?.rotateX(sp > WALK ? 0.12 * Math.min(1, (sp - WALK) / 4) : 0);
+      // At the reins: braced and leaning into the speed.
+      if (play.driving || racingNow) body.spine?.rotateX(0.06 + 0.16 * Math.min(1, Math.abs(play.driving ? c.v : live.race.runners[seat.house].v * MID) / 20));
+    } else pose(body, amp, sp > WALK ? 0.22 * Math.min(1, (sp - WALK) / 4) : 0, play.driving ? 0 : Math.sin(now * 1.6) * 0.012 * Math.max(0, 1 - amp * 3));
     if (racingNow) {
       // In the race: you stand in your house's chariot, wherever the sim has it this frame.
       if (body.obj.parent !== g) g.add(body.obj);
@@ -362,20 +383,22 @@ function Player({ seat }: { seat: Seat }) {
     cg.visible = !play.racing && play.inside < 0;
     const cs = Math.abs(c.v);
     const g0 = c.gait;
-    c.gait += dt * (cs < 0.5 ? 0 : Math.min(2.5, 0.5 + cs / 12));
+    // Standing, walking, trotting or galloping, by speed (the shader moves the legs, head and tail for each).
+    const hg = horseGait(cs);
+    c.gait += dt * hg.rate;
     // Four beats a stride (two horses, a beat each pair of legs).
     if (cs > 1 && Math.floor(c.gait * 4) !== Math.floor(g0 * 4)) hoof(play.driving ? 1 : 0.5);
-    const strideAmt = THREE.MathUtils.clamp(cs / 20, 0, 1);
-    const bob = Math.abs(Math.sin(c.gait * Math.PI * 2)) * 0.18 * M * strideAmt;
+    const strideAmt = hg.stride;
+    const bob = horseBob(hg.g, c.gait);
     const o = horseDummy;
     for (const j of [0, 1]) {
       o.position.set((j ? 0.5 : -0.5) * M, 0.836 * HORSE_SCALE + bob, 4.1 * M);
       o.rotation.set(Math.sin(c.gait * Math.PI * 2) * 0.04 * strideAmt, 0, 0);
       o.scale.setScalar(HORSE_SCALE); o.updateMatrix();
       horses.current!.setMatrixAt(j, o.matrix);
-      kit.cycle.setX(j, c.gait + j * 0.06); kit.stride.setX(j, strideAmt);
+      kit.cycle.setX(j, c.gait + j * (hg.g < 1 ? 1.7 : 0.06)); kit.stride.setX(j, strideAmt); kit.gaits.setX(j, hg.g);
     }
-    horses.current!.instanceMatrix.needsUpdate = true; kit.cycle.needsUpdate = true; kit.stride.needsUpdate = true;
+    horses.current!.instanceMatrix.needsUpdate = true; kit.cycle.needsUpdate = true; kit.stride.needsUpdate = true; kit.gaits.needsUpdate = true;
     for (const w of wheels) if (w.current) w.current.rotation.x += (c.v * dt) / (0.75 * M);
 
     // What can you do here?

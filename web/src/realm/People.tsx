@@ -11,6 +11,7 @@ import { HOUSES, ROADS, roadCurve, routeBetween, yardOf } from './layout.ts';
 import { beastLists, crowd as solidCrowd, driven, radiusOf } from './collide.ts';
 import { me, myWidth, play } from './play.ts';
 import { speakAs } from './barks.ts';
+import { Mover, useMoves } from './moves.ts';
 
 const UP = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
 /** Folk notice you: within a few strides they turn their head to follow you, sometimes say something as you pass,
@@ -60,7 +61,7 @@ interface Gait { action: THREE.AnimationAction; dur: number; rests: readonly [nu
  * it likes to walk (its own right is positive), `lat` where across the road it is now, `v` its pace from 0 to 1. */
 interface Walker {
   curve: THREE.Curve<THREE.Vector3>; len: number; t: number; speed: number; dir: 1 | -1; side: number; mixer: THREE.AnimationMixer; obj: THREE.Object3D;
-  lat: number; v: number; tx: number; tz: number; wait: number; gait?: Gait;
+  lat: number; v: number; tx: number; tz: number; wait: number; gait?: Gait; mover?: Mover; still?: number;
 }
 
 const tmp = new THREE.Vector3(), tan = new THREE.Vector3();
@@ -133,7 +134,8 @@ const columns = new Map<string, { x: number; z: number }[]>();
  * round; a 'file' soldier keeps its place in a column, `slot` being how far along the road that place has got to.
  */
 function stride(w: Walker, hz: Hazard[], now: number, dt: number, reach: number, mode: 'road' | 'loop' | 'file', slot = 0) {
-  const u = w.obj.userData as { bump?: number; dodge?: number };
+  const u = w.obj.userData as { bump?: number; dodge?: number; down?: number };
+  if (u.down !== undefined) { w.v = 0; return 0; }
   const since = now - (u.bump ?? -9);
   const leap = u.dodge && since < 3 ? u.dodge : 0;
   const px = w.obj.position.x, pz = w.obj.position.z;
@@ -194,10 +196,47 @@ function stride(w: Walker, hz: Hazard[], now: number, dt: number, reach: number,
   return dt > 0 ? Math.hypot(mx, mz) / (w.speed * dt) : 0;
 }
 
-/** Step the walk clip by how far the figure really moved. One that has stopped finishes its step and stands. */
-function animate(w: Walker, rate: number, dt: number) {
+/** How long someone a chariot knocked flat takes to fall, lie there, get up and give you a piece of their mind. */
+const DOWN_FOR = 12;
+/** Knock a walker flat (a chariot hit them at speed). False if they can't fall or are already down. */
+export function knockDown(p: { userData: object }, now: number) {
+  const u = p.userData as { down?: number; canFall?: boolean; shouted?: boolean };
+  if (!u.canFall || u.down !== undefined) return false;
+  u.down = now; u.shouted = false;
+  speakAs('knocked', p as never);
+  return true;
+}
+function fallen(w: Walker, m: Mover, t: number) {
+  const u = w.obj.userData as { shouted?: boolean };
+  if (t < 3.6) m.play('knockDown', 0.12, true);                       // thrown down, then lying there
+  else if (t < 8.8) m.play('getUp', 0.3, true, 0, 1.6);               // picking themselves up
+  else {
+    m.play('angry', 0.4, false, 0.1, 1.1);                            // shaking a fist at you
+    if (!u.shouted) { u.shouted = true; speakAs('bumped', w.obj as never); }
+  }
+}
+
+/** Step the walk clip by how far the figure really moved. One that has stopped finishes its step, then idles: weight
+ * shifts and a look about, never a frozen stride. One leaping out of a chariot's way runs; one it hit goes down. */
+function animate(w: Walker, rate: number, dt: number, now = 0) {
+  const m = w.mover, u = w.obj.userData as { down?: number; dodge?: number; bump?: number };
+  if (m && u.down !== undefined) {
+    const t = now - u.down;
+    if (t < DOWN_FOR && t >= 0) { fallen(w, m, t); w.mixer.update(dt); return; }
+    u.down = undefined; m.play('walk', 0.5);
+  }
+  if (m && u.dodge && now - (u.bump ?? -9) < 0.9) { m.play('run', 0.15); w.mixer.update(dt); return; }
   const g = w.gait;
-  if (!g || rate > 0.12) { w.mixer.update(dt * Math.min(rate, 1.5)); return; }
+  if (rate > 0.12) {
+    w.still = 0;
+    if (m && m.currentMove !== 'walk') m.play('walk', 0.35);
+    w.mixer.update(dt * Math.min(rate, 1.5));
+    return;
+  }
+  w.still = (w.still ?? 0) + dt;
+  if (m && m.currentMove !== 'walk') { w.mixer.update(dt); return; }
+  if (m && w.still > 0.5) { m.play(Math.random() < 0.6 ? 'idle' : 'idle2', 0.6, false, Math.random()); w.mixer.update(dt); return; }
+  if (!g) { w.mixer.update(dt * Math.min(rate, 1.5)); return; }
   const half = g.dur / 2, ts = g.action.timeScale || 1;
   let rem = Infinity;
   for (const r of g.rests) { const d = (((r - g.action.time) % g.dur) + g.dur) % g.dur; if (d < rem) rem = d; }
@@ -224,6 +263,7 @@ function findRests(obj: THREE.Object3D, mixer: THREE.AnimationMixer, action: THR
 /** Load a character and make `n` independent clones of it, each with its own mixer playing the walk clip. */
 export function useCrowd(url: string, n: number, scale: number, speedUp = 1, kind = 'man', name?: string, theirs?: string) {
   const gltf = useGLTF(url);
+  const clips = useMoves();
   return useMemo(() => {
     const clip = gltf.animations[0];
     let rests: readonly [number, number] | undefined;
@@ -242,9 +282,10 @@ export function useCrowd(url: string, n: number, scale: number, speedUp = 1, kin
         a.time = Math.random() * clip.duration; a.timeScale = speedUp;
         if (rests) gait = { action: a, dur: clip.duration, rests };
       }
-      return { obj, mixer, gait };
+      const mover = new Mover(mixer, obj, clips, gait?.action);
+      return { obj, mixer, gait, mover };
     });
-  }, [gltf, n, scale, speedUp, kind, name, theirs]);
+  }, [gltf, clips, n, scale, speedUp, kind, name, theirs]);
 }
 
 /** Travellers going up and down every road, forever. */
@@ -255,12 +296,13 @@ export function Travellers({ url, count = 40, scale = 2.2, followable = false }:
   useEffect(() => {
     const curves = ROADS.map(roadCurve);
     const n = curves.length;
-    const made = walkers.current = crowd.map(({ obj, mixer, gait }, i): Walker => {
+    const made = walkers.current = crowd.map(({ obj, mixer, gait, mover }, i): Walker => {
+      obj.userData.canFall = true;
       const curve = curves[i % n];
       const len = curve.getLength();
       // Half of each road's folk go each way; everyone keeps to their own right, so they pass instead of meeting.
       const dir = (i + (n % 2 ? 0 : Math.floor(i / n))) % 2 ? 1 : -1;
-      return { curve, len, t: Math.random() * len, speed: 3.6 + Math.random() * 1.2, dir, side: 1.6, lat: 1.6, v: 1, tx: 0, tz: 1, wait: 0, mixer, obj, gait };
+      return { curve, len, t: Math.random() * len, speed: 3.6 + Math.random() * 1.2, dir, side: 1.6, lat: 1.6, v: 1, tx: 0, tz: 1, wait: 0, mixer, obj, gait, mover };
     });
     for (const w of made) { place(w); roadFolk.add(w); }
     if (import.meta.env.DEV && followable) (window as unknown as { __walkers: Walker[] }).__walkers = made;
@@ -286,7 +328,7 @@ export function Travellers({ url, count = 40, scale = 2.2, followable = false }:
       // Only folk near you get the head-turn treatment (it costs a few matrix updates each).
       const close = (Math.abs(w.obj.position.x - me.x) < 14 && Math.abs(w.obj.position.z - me.z) < 14) || (w.obj.userData.look ?? 0) > 0.01;
       if (close) unturn(w.obj);
-      animate(w, rate, dt);
+      animate(w, rate, dt, now);
       if (close) { rest(w.obj); notice(w.obj, now, dt); }
     }
   });
@@ -297,7 +339,8 @@ export function Travellers({ url, count = 40, scale = 2.2, followable = false }:
 /** A lord or lady walking a slow loop in front of their own seat, facing the road to the capital. */
 export function Promenade({ url, house, scale = 2.4 }: { url: string; house: number; scale?: number }) {
   const h = HOUSES[house];
-  const [{ obj, mixer, gait }] = useCrowd(url, 1, scale, 0.8, 'lord', `The lord of House ${h.name}`, h.seat);
+  const [{ obj, mixer, gait, mover }] = useCrowd(url, 1, scale, 0.8, 'lord', `The lord of House ${h.name}`, h.seat);
+  obj.userData.canFall = true;
   const curve = useMemo(() => {
     const [cx, cz] = yardOf(HOUSES[house]);
     const pts = Array.from({ length: 8 }, (_, i) => {
@@ -307,16 +350,16 @@ export function Promenade({ url, house, scale = 2.4 }: { url: string; house: num
     return new THREE.CatmullRomCurve3(pts, true);
   }, [house]);
   const w = useMemo(() => {
-    const made: Walker = { curve, len: curve.getLength(), t: Math.random() * 40, speed: 2.4, dir: 1, side: 0, lat: 0, v: 1, tx: 0, tz: 1, wait: 0, mixer, obj, gait };
+    const made: Walker = { curve, len: curve.getLength(), t: Math.random() * 40, speed: 2.4, dir: 1, side: 0, lat: 0, v: 1, tx: 0, tz: 1, wait: 0, mixer, obj, gait, mover };
     place(made);
     return made;
-  }, [curve, mixer, obj, gait]);
+  }, [curve, mixer, obj, gait, mover]);
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.1), now = clock.elapsedTime;
     const rate = stride(w, gather(now), now, dt, 2.5, 'loop');
     const close = Math.hypot(obj.position.x - me.x, obj.position.z - me.z) < 14 || (obj.userData.look ?? 0) > 0.01;
     if (close) unturn(obj);
-    animate(w, rate, dt);
+    animate(w, rate, dt, now);
     if (close) { rest(obj); notice(obj, now, dt); }
   });
   useSolid(useMemo(() => [obj], [obj]));
@@ -337,10 +380,10 @@ export function March({ url, order, ranks = 8, scale = 2.2, onArrive }: { url: s
   // How fast the column is going (0 to 1), how long it has stood halted, and how long it has been told to press on.
   const pace = useRef(1), halted = useRef(0), press = useRef(0);
   const walkers: Walker[] = useMemo(
-    () => crowd.map(({ obj, mixer, gait }, i) => {
+    () => crowd.map(({ obj, mixer, gait, mover }, i) => {
       const side = ((i % 3) - 1) * 2.2;
       obj.visible = false;
-      return { curve, len, t: 0, speed: 6.5, dir: 1 as const, side, lat: side, v: 0, tx: 0, tz: 1, wait: 0, mixer, obj, gait };
+      return { curve, len, t: 0, speed: 6.5, dir: 1 as const, side, lat: side, v: 0, tx: 0, tz: 1, wait: 0, mixer, obj, gait, mover };
     }),
     [crowd, curve, len],
   );
@@ -360,7 +403,7 @@ export function March({ url, order, ranks = 8, scale = 2.2, onArrive }: { url: s
       if (!w.obj.visible) { w.obj.visible = true; w.t = 0; w.lat = w.side; place(w); }
       const rate = stride(w, hz, now, dt, 4.2, 'file', slot);
       go = Math.min(go, steered.go);
-      animate(w, rate, dt);
+      animate(w, rate, dt, now);
     });
     // The column moves as one. It halts for what its men can't step round, but not for ever: after a few
     // seconds it presses on, so nobody can hold up a war by standing in the road.

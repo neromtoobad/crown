@@ -18,7 +18,8 @@ import { LIBRARY, MOODS, ROOMS, THRONE_ROOM, roomOf, type Room } from './rooms.t
 import { ThroneRoomScene } from './ThroneRoom.tsx';
 import { LibraryScene } from './Library.tsx';
 import { notice, rest, unturn, useCrowd, useSolid } from './People.tsx';
-import { usePlay } from './play.ts';
+import { Mover, useMoves, type Move } from './moves.ts';
+import { me, play, usePlay } from './play.ts';
 import { gameDef } from '../games/host.ts';
 import { sigilTexture } from './sigils.ts';
 import { M } from './race.ts';
@@ -534,13 +535,47 @@ function Folk({ room: r }: { room: Room }) {
   return (
     <group>
       <Standing url={`/models/${h.lord}.glb`} kind="lord" name={`The lord of House ${h.name}`} theirs={h.seat} spots={[[2.6, -r.d / 2 + 6.2, 0.2, 0.75]]} scale={2.4} />
-      <Standing url="/models/soldier.glb" kind="soldier" name={`A guard of House ${h.name}`} spots={[[-4.6, r.d / 2 - 3, Math.PI, 0], [4.6, r.d / 2 - 3, Math.PI, 0]]} />
+      <Standing url="/models/soldier.glb" kind="soldier" name={`A guard of House ${h.name}`} spots={[[-4.6, r.d / 2 - 3, Math.PI, 0], [4.6, r.d / 2 - 3, Math.PI, 0]]} does={GUARD} />
       {r.folk.map((f, i) => (
-        <Standing key={i} url={`/models/${f}.glb`} kind={f === 'soldier' ? 'soldier' : f === 'peasant-f' ? 'woman' : 'man'} spots={[FOLK_SPOTS(r)[i % 6]]} />
+        <Standing key={i} url={`/models/${f}.glb`} kind={f === 'soldier' ? 'soldier' : f === 'peasant-f' ? 'woman' : 'man'} spots={[FOLK_SPOTS(r)[i % 6]]} does={f === 'soldier' ? GUARD : FOLK_DOES[i % 6]} />
       ))}
     </group>
   );
 }
+/** What each kind of figure does where it stands, changing every few seconds. */
+const GUARD: Move[] = ['guard', 'idle', 'guard', 'idle2'];
+const FOLK_DOES: Move[][] = [
+  ['warm', 'warm', 'idle'],          // by the hearth
+  ['chat', 'talk', 'idle2'],         // at the war table
+  ['drink', 'idle', 'chat'],
+  ['idle2', 'drink', 'idle'],
+  ['chat', 'idle', 'talk'],
+  ['idle', 'warm', 'idle2'],
+];
+const IDLE: Move[] = ['idle', 'idle2', 'idle'];
+
+/** A lord at home: idles, and when you come up the hall turns to you, bows, then talks with you. */
+function lordMoves(f: { m: Mover; bowed: boolean; face: number; next: number }, obj: THREE.Object3D, base: number, dt: number) {
+  const dx = me.x - obj.position.x, dz = me.z - obj.position.z, d = Math.hypot(dx, dz);
+  const near = play.mode === 'play' && !play.game && d < 13;
+  // Turn the whole body toward you, up to a quarter turn from where they stand.
+  let rel = near ? Math.atan2(dx, dz) - base : 0;
+  rel = THREE.MathUtils.clamp(Math.atan2(Math.sin(rel), Math.cos(rel)), -1.4, 1.4);
+  f.face += (rel - f.face) * Math.min(1, dt * 2.5);
+  obj.rotation.y = base + f.face;
+  if (near) {
+    if (!f.bowed) { f.bowed = true; f.m.play('bow', 0.5, true, 0.08, 1.6); return; }
+    if (f.m.currentMove === 'bow' && !f.m.done()) return;
+    f.m.play('talk', 0.6);
+    return;
+  }
+  if (d > 22) f.bowed = false;
+  if (f.m.currentMove === 'bow' || f.m.currentMove === 'talk' || (f.next -= dt) <= 0) {
+    f.next = 8 + Math.random() * 6;
+    f.m.play(f.m.currentMove === 'idle' ? 'idle2' : 'idle', 0.8);
+  }
+}
+
 const FOLK_SPOTS = (r: Room): [number, number, number, number][] => [
   [r.w / 2 - 6, 4.5, -Math.PI / 2 - 0.4, 0],           // warming by the hearth
   [-r.w / 2 + 9.5, -r.d / 2 + 16.5, 2.4, 0],            // by the war table
@@ -550,10 +585,19 @@ const FOLK_SPOTS = (r: Room): [number, number, number, number][] => [
   [r.w / 2 - 6, -8, -1.8, 0],
 ];
 
-/** Figures standing in place: posed from the walk clip's feet-together frame, breathing, turning to look at you. */
-export function Standing({ url, kind, name, theirs, spots, scale = 2.2, tint }: { url: string; kind: string; name?: string; theirs?: string; spots: [number, number, number, number][]; scale?: number; tint?: string }) {
+/** Figures standing in place, never frozen: each goes through its own moves (`does`), turning to look at you. A lord
+ * turns to face you as you come up, bows, and talks while you stand before them. */
+export function Standing({ url, kind, name, theirs, spots, scale = 2.2, tint, does = IDLE }: { url: string; kind: string; name?: string; theirs?: string; spots: [number, number, number, number][]; scale?: number; tint?: string; does?: Move[] }) {
   const people = useCrowd(url, spots.length, scale, 1, kind, name, theirs);
   const objs = useMemo(() => people.map((p) => p.obj), [people]);
+  const clips = useMoves();
+  const movers = useMemo(() => people.map(({ obj, mixer }, i) => {
+    mixer.stopAllAction();
+    const m = new Mover(mixer, obj, clips);
+    const k = (i + Math.floor(Math.random() * does.length)) % does.length;
+    m.play(does[k], 0, false, Math.random());
+    return { m, k, next: 4 + Math.random() * 8, bowed: false, face: 0 };
+  }), [people, clips, does.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const room = roomOf(usePlay().inside);
   // A tint over their clothes (the Wardens and scribes), so a shared figure reads as someone in particular.
   useEffect(() => {
@@ -571,20 +615,24 @@ export function Standing({ url, kind, name, theirs, spots, scale = 2.2, tint }: 
     people.forEach(({ obj, mixer }, i) => {
       const [x, z, ry, y] = spots[i];
       obj.position.set(room.x + x, y, room.z + z); obj.rotation.y = ry;
-      mixer.setTime(0.02);
+      mixer.update(0);
     });
   }, [people, spots, room]);
   useSolid(objs);
-  const t = useRef(Math.random() * 10);
-  useFrame((_, dt) => {
-    t.current += dt;
-    const now = performance.now() / 1000;
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1), now = performance.now() / 1000;
     people.forEach(({ obj, mixer }, i) => {
+      const f = movers[i];
+      if (!f) return;
+      if (kind === 'lord') lordMoves(f, obj, spots[i][2], dt);
+      else if ((f.next -= dt) <= 0) {
+        f.k = (f.k + 1) % does.length; f.next = 7 + Math.random() * 8;
+        f.m.play(does[f.k], 0.6, false, Math.random() * 0.5);
+      }
       unturn(obj);
-      mixer.setTime(0.02);
+      mixer.update(dt);
       rest(obj);
       notice(obj, now, dt);
-      obj.scale.y = scale * (1 + Math.sin(t.current * 1.7 + i) * 0.006);
     });
   });
   return <group>{objs.map((o, i) => <primitive key={i} object={o} />)}</group>;

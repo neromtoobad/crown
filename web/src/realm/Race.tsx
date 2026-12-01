@@ -2,6 +2,7 @@
 // One generated horse (no rig): the gallop is done in its vertex shader — legs, tail and head swing about fixed pivots.
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { Mover, useMoves } from './moves.ts';
 import { useGLTF, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -208,35 +209,59 @@ export function rigHorse(src: THREE.BufferGeometry) {
   return g;
 }
 
+// Four gaits, picked per horse by `aGait`: 0 stands (head dips, tail swishes), 1 walks (four beats, one foot at a
+// time), 2 trots (diagonal pairs together), 3 gallops. In between, the timing and reach blend from one to the next.
 const GALLOP = /* glsl */ `
-attribute float aLeg; attribute float aW; attribute float aK; attribute float aCycle; attribute float aStride;
+attribute float aLeg; attribute float aW; attribute float aK; attribute float aCycle; attribute float aStride; attribute float aGait;
 mat3 rx(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
 mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0., -s, c, 0., 0., 0., 1.); }
 void gallop(inout vec3 p, inout vec3 n) {
   if (aLeg < 0.5) return;
   float TAU = 6.2831853, ph = TAU * aCycle;
-  if (aLeg > 5.5) { // head and neck nod twice a stride
+  float still = clamp(1. - aGait, 0., 1.);          // standing
+  float trot = clamp(1. - abs(aGait - 2.), 0., 1.);  // how much of a trot
+  float run = clamp(aGait - 2., 0., 1.);             // how much of a gallop
+  if (aLeg > 5.5) { // head and neck: nod with the stride (least at the trot); standing, dip now and then and come up
     vec3 pv = vec3(0., 0.22, 0.42);
-    mat3 m = rx(0.09 * sin(ph * 2. + 1.2) * aStride * aW);
+    float nod = 0.09 * sin(ph * 2. + 1.2) * aStride * (1. - 0.7 * trot);
+    float dip = still * (0.22 * smoothstep(0.35, 1., sin(ph * 0.37)) + 0.03 * sin(ph * 1.9));
+    mat3 m = rx((nod + dip) * aW);
     p = pv + m * (p - pv); n = m * n; return;
   }
-  if (aLeg > 4.5) { // the tail streams out behind and swishes
+  if (aLeg > 4.5) { // the tail: streams out at speed, hangs and swishes when still
     vec3 pv = vec3(0., 0.3, -0.84);
-    mat3 m = rz(0.18 * sin(ph * 0.5) * aStride * aW) * rx((0.55 + 0.12 * sin(ph)) * aStride * aW);
+    float swish = 0.18 * sin(ph * 0.5) * aStride + still * 0.3 * sin(ph * 1.3) * smoothstep(-0.2, 0.6, sin(ph * 0.23));
+    mat3 m = rz(swish * aW) * rx((0.55 * run + 0.12 * sin(ph)) * aStride * aW);
     p = pv + m * (p - pv); n = m * n; return;
   }
   bool fore = aLeg > 2.5;
-  float off = aLeg < 1.5 ? 0. : aLeg < 2.5 ? 0.11 : aLeg < 3.5 ? 0.42 : 0.53;
+  int i = int(aLeg + 0.5) - 1; // 0 hind R, 1 hind L, 2 fore R, 3 fore L
+  vec4 walkOff = vec4(0., 0.5, 0.25, 0.75), trotOff = vec4(0., 0.5, 0.5, 0.), runOff = vec4(0., 0.11, 0.42, 0.53);
+  vec4 offs = aGait < 2. ? mix(walkOff, trotOff, clamp(aGait - 1., 0., 1.)) : mix(trotOff, runOff, run);
+  float off = i == 0 ? offs.x : i == 1 ? offs.y : i == 2 ? offs.z : offs.w;
+  float reach = mix(mix(0.5, 0.75, clamp(aGait - 1., 0., 1.)), 1., run);
   float q = TAU * (aCycle + off);
   vec3 hip = fore ? vec3(0., -0.08, 0.29) : vec3(0., -0.02, -0.64);
   vec3 knee = fore ? vec3(0., -0.47, 0.29) : vec3(0., -0.46, -0.66);
   float fold = max(0., -cos(q)); // the lower leg folds while it swings forward
-  mat3 mk = rx((fore ? 1.25 : -0.85) * fold * aStride * aK);
+  mat3 mk = rx((fore ? 1.25 : -0.85) * fold * aStride * aK * mix(0.7, 1., run + trot));
   p = knee + mk * (p - knee); n = mk * n;
-  mat3 mh = rx((fore ? 0.62 : 0.55) * sin(q) * aStride * aW);
+  mat3 mh = rx((fore ? 0.62 : 0.55) * sin(q) * aStride * aW * reach);
   p = hip + mh * (p - hip); n = mh * n;
 }
 `;
+
+/** A horse's gait at a speed (world units a second): which gait, how fast the legs cycle, how far they reach, and
+ * the body's rise and fall at cycle `c`. Shared by the race teams and your chariot. */
+export function horseGait(speed: number) {
+  const g = THREE.MathUtils.clamp(speed / 1.5, 0, 1) + THREE.MathUtils.clamp((speed - 6) / 4, 0, 1) + THREE.MathUtils.clamp((speed - 13) / 4, 0, 1);
+  const rate = g < 1 ? 0.22 + 0.68 * g : g < 2 ? 0.9 + 0.45 * (g - 1) : 1.35 + (g - 2) * Math.min(1.15, 0.25 + speed / 30);
+  return { g, rate, stride: Math.min(1, g) };
+}
+export function horseBob(g: number, c: number) {
+  const run = THREE.MathUtils.clamp(g - 2, 0, 1), trot = THREE.MathUtils.clamp(1 - Math.abs(g - 2), 0, 1), walk = THREE.MathUtils.clamp(1 - Math.abs(g - 1), 0, 1);
+  return M * (Math.abs(Math.sin(c * Math.PI * 2)) * 0.18 * run + Math.abs(Math.sin(c * Math.PI * 4)) * 0.07 * trot + Math.abs(Math.sin(c * Math.PI * 4)) * 0.025 * walk);
+}
 
 export function horseDepth() {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -310,7 +335,8 @@ function Teams() {
   }, [gltf]);
   const cycle = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(TEAM * 2), 1), []);
   const stride = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(TEAM * 2), 1), []);
-  useEffect(() => { horseGeo.setAttribute('aCycle', cycle); horseGeo.setAttribute('aStride', stride); }, [horseGeo, cycle, stride]);
+  const gaits = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(TEAM * 2), 1), []);
+  useEffect(() => { horseGeo.setAttribute('aCycle', cycle); horseGeo.setAttribute('aStride', stride); horseGeo.setAttribute('aGait', gaits); }, [horseGeo, cycle, stride, gaits]);
   const { car, wheel } = useChariotGeo();
   const carMats = useMemo(() => chariotMats({ car, wheel }), [car, wheel]);
   const cloth = useMemo(() => new THREE.CylinderGeometry(0.3, 0.3, 0.75, 12, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2), []); // a cloth over each horse's back
@@ -320,16 +346,18 @@ function Teams() {
 
   // Each house's lord drives their own chariot.
   // One call per lord (a fixed eight), so each shares the cache with the lord walking at their seat.
+  const moves = useMoves();
   const lords = HOUSES.map((h) => useGLTF(`/models/${h.lord}.glb`)) as unknown as { scene: THREE.Object3D; animations: THREE.AnimationClip[] }[]; // eslint-disable-line react-hooks/rules-of-hooks
   const drivers = useMemo(() => lords.map((g) => {
     const ob = cloneSkinned(g.scene);
     ob.scale.setScalar(2.1);
     ob.traverse((x) => { if ((x as THREE.Mesh).isMesh) { x.castShadow = true; x.frustumCulled = false; } });
     const mixer = new THREE.AnimationMixer(ob);
-    const clip = g.animations[0];
-    if (clip) { const a = mixer.clipAction(clip); a.play(); a.time = clip.duration * 0.25; mixer.update(0); }
-    return { ob, mixer };
-  }), [lords[0], lords[7]]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Standing in the car, shifting their weight; a cheer when they're out in front (see the frame loop).
+    const mover = new Mover(mixer, ob, moves);
+    mover.play('idle', 0, false, Math.random());
+    return { ob, mixer, mover };
+  }), [lords[0], lords[7], moves]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const c = new THREE.Color();
@@ -353,9 +381,10 @@ function Teams() {
       const { r: lr, s, roll } = drawAt(ru, at); // lane radius and distance along it from the line, between ticks
       const speed = ru.v * MID;
       const parade = r.phase === 'parade';
-      gait.current[i] += dt * (parade ? 0 : Math.min(2.5, 0.4 + speed / 12));
-      const strideAmt = parade ? 0 : THREE.MathUtils.clamp(speed / 20, 0, 1);
-      const bob = Math.abs(Math.sin(gait.current[i] * Math.PI * 2)) * 0.18 * M * strideAmt;
+      const hg = horseGait(parade ? 0 : speed);
+      gait.current[i] += dt * hg.rate;
+      const strideAmt = hg.stride;
+      const bob = horseBob(hg.g, gait.current[i]);
       // Horses, side by side, ahead of the chariot.
       lanePoint(lr, s + 4.1 * M, pt);
       const hx = pt.x, hz = pt.z, hyaw = pt.yaw;
@@ -366,8 +395,9 @@ function Teams() {
         o.scale.setScalar(HORSE_SCALE);
         o.updateMatrix();
         horses.current!.setMatrixAt(i * 2 + j, o.matrix);
-        cycle.setX(i * 2 + j, gait.current[i] + j * 0.06);
+        cycle.setX(i * 2 + j, gait.current[i] + j * (hg.g < 1 ? 1.7 : 0.06)); // standing, the pair don't dip together
         stride.setX(i * 2 + j, strideAmt);
+        gaits.setX(i * 2 + j, hg.g);
         // the house cloth over the back
         o.position.y += 0.06 * M;
         o.translateZ(-0.12);
@@ -387,6 +417,11 @@ function Teams() {
       const d = drivers[i];
       d.ob.position.set(pt.x, 0.85 * M + bob * 0.3, pt.z); d.ob.rotation.y = pt.yaw;
       d.ob.visible = r.driver !== i; // when you drive, you stand in the chariot instead of the lord
+      if (d.ob.visible) {
+        const won = r.phase !== 'parade' && r.phase !== 'run' && standings(r)[0]?.house === i;
+        d.mover.play(won ? 'cheer' : 'idle', 0.5);
+        d.mixer.update(dt);
+      }
       for (const j of [0, 1]) {
         const side = (j ? WHEEL_X : -WHEEL_X) * M;
         o.position.set(pt.x + Math.cos(pt.yaw) * side, 0.75 * M, pt.z - Math.sin(pt.yaw) * side);
@@ -399,6 +434,7 @@ function Teams() {
     setBeasts('race', teamBeasts.splice(0));
     cycle.needsUpdate = true;
     stride.needsUpdate = true;
+    gaits.needsUpdate = true;
   });
 
   return (

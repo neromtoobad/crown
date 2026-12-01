@@ -9,7 +9,7 @@ import { voice } from './sound.ts';
 import { chain, units } from '../chain/evm.ts';
 import { crowd } from './collide.ts';
 
-export type BarkEvent = 'greet' | 'bumped' | 'dodged' | 'stare';
+export type BarkEvent = 'greet' | 'bumped' | 'dodged' | 'stare' | 'knocked';
 export type Speaker = 'man' | 'woman' | 'soldier' | 'lord';
 interface Ctx {
   ev: BarkEvent; who: Speaker; driving: boolean; running: boolean; renown: number; home: boolean; house: string; theirs?: string;
@@ -34,6 +34,7 @@ const RULES: Rule[] = [
   { ev: 'bumped', who: 'soldier', lines: ['Hands off the uniform.', 'Do that again and we’ll talk at the gate.'] },
   { ev: 'bumped', who: 'lord', lines: ['Do you know whose boots those were?', 'Barbarian.'] },
   { ev: 'bumped', when: (c) => c.running, lines: ['Where’s the fire?', 'Slow down, you’ll do yourself a mischief!'] },
+  { ev: 'knocked', lines: ['Aagh!', 'My back!', 'Ow! You maniac!', 'Mercy!'] },
   { ev: 'dodged', lines: ['Rein in, you madman!', 'Gods’ teeth, the horses!', 'Are you trying to kill us?', 'Save it for the Hippodrome!', 'This is a road, not a racetrack!'] },
   { ev: 'dodged', who: 'soldier', lines: ['Halt! ...Ah. Carry on, my lord.', 'I’ll be writing that down!'] },
   { ev: 'dodged', who: 'lord', lines: ['My solicitor will hear of this.', 'You call that driving?'] },
@@ -84,7 +85,7 @@ let nextIdle = 0;
 /** Something happened to someone near you: maybe they say something. `pan` is -1 (left) to 1 (right). */
 export function speak(ev: BarkEvent, who: Speaker, opts: { name?: string; theirs?: string; pan?: number } = {}) {
   const now = performance.now() / 1000;
-  const reaction = ev === 'bumped' || ev === 'dodged';
+  const reaction = ev === 'bumped' || ev === 'dodged' || ev === 'knocked';
   if (reaction ? now - bark.at < 2.5 : now < nextIdle) return;
   const seat = play.seat ? HOUSES[play.seat.house] : undefined;
   const home = !!seat && Math.hypot(me.x - seat.pos[0], me.z - seat.pos[1]) < 120;

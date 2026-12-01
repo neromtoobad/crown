@@ -68,7 +68,7 @@ function arenaPush(x: number, z: number, r: number, out: { x: number; z: number 
 const tmp = { x: 0, z: 0 };
 
 /** People walking about (travellers, lords, soldiers): you can't walk through them. Each registers its Object3D. */
-export interface Person { position: { x: number; z: number }; userData: { bump?: number; dodge?: number; kind?: string; name?: string; theirs?: string; r?: number } }
+export interface Person { position: { x: number; z: number }; userData: { bump?: number; dodge?: number; down?: number; kind?: string; name?: string; theirs?: string; r?: number } }
 export const crowd = new Set<Person>();
 export const PERSON_R = 0.75;
 /** How wide a person is: most are PERSON_R; a lord in robes says so in userData.r. */
@@ -78,6 +78,7 @@ function pushPeople(x: number, z: number, r: number, out: { x: number; z: number
   let hit: Person | undefined;
   out.x = x; out.z = z;
   for (const p of crowd) {
+    if (p.userData.down !== undefined) continue; // knocked flat: lying in the road, not standing in the way
     const ex = out.x - p.position.x, ez = out.z - p.position.z, min = r + radiusOf(p);
     if (Math.abs(ex) > min || Math.abs(ez) > min) continue;
     const d = Math.hypot(ex, ez);
