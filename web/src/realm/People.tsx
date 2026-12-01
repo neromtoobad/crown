@@ -84,7 +84,7 @@ function place(w: Walker, offsetBack = 0, lateral = 0) {
 }
 
 /** What folk on foot keep clear of: you, and every horse and chariot, standing or driven. Gathered once a frame. */
-export interface Hazard { x: number; z: number; r: number; you?: boolean }
+export interface Hazard { x: number; z: number; r: number; you?: boolean; veh?: boolean }
 const hazards: Hazard[] = [];
 const you: Hazard = { x: 0, z: 0, r: 0.9, you: true };
 let hazardStamp = -1;
@@ -152,6 +152,16 @@ function stride(w: Walker, hz: Hazard[], now: number, dt: number, reach: number,
       if (along > -5 && along < 16) { sum += w.lat + dz * w.tx - dx * w.tz; n++; }
     }
     if (n) { const c = sum / n; want = clampN(c + (w.lat >= c ? 4.1 : -4.1), -reach, reach); }
+    // A cart, a chariot or a flock on the road near: onto the verge on the far side of it.
+    else if (hz.some((h) => {
+      if (!h.veh) return false;
+      const dx = h.x - px, dz = h.z - pz;
+      if (Math.abs(dx) > 18 || Math.abs(dz) > 18) return false;
+      const along = dx * w.tx + dz * w.tz, hl = w.lat + dz * w.tx - dx * w.tz;
+      if (along < -16 || along > 18 || Math.abs(hl - w.lat) > 4.5) return false;
+      want = hl > w.lat ? -reach : reach;
+      return true;
+    })) { /* stepping aside */ }
     // Someone slower just ahead: pass them on the inside.
     else for (const o of roadFolk) {
       if (o === w || o.curve !== w.curve || o.dir !== w.dir || o.speed >= w.speed) continue;
