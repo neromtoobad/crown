@@ -9,7 +9,7 @@ import { voice } from './sound.ts';
 import { chain, units } from '../chain/evm.ts';
 import { crowd } from './collide.ts';
 
-export type BarkEvent = 'greet' | 'bumped' | 'dodged' | 'stare' | 'knocked' | 'blocked' | 'flock' | 'robbed';
+export type BarkEvent = 'greet' | 'bumped' | 'dodged' | 'stare' | 'knocked' | 'blocked' | 'flock' | 'robbed' | 'halt';
 export type Speaker = 'man' | 'woman' | 'soldier' | 'lord';
 interface Ctx {
   ev: BarkEvent; who: Speaker; driving: boolean; running: boolean; renown: number; home: boolean; house: string; theirs?: string;
@@ -45,6 +45,8 @@ const RULES: Rule[] = [
   // You took their cart or chariot.
   { ev: 'robbed', lines: ['Thief! Stop, thief!', 'Oi! That’s my cart!', 'Guards! Guards! He’s took my horse!', 'Bring her back, you thieving swine!', 'That’s a week’s load on there!'] },
   { ev: 'robbed', who: 'soldier', lines: ['That’s a House chariot, you dog!', 'Stop, in the name of the House!', 'Guards! Someone’s taken the chariot!'] },
+  // The Watch has you in sight.
+  { ev: 'halt', lines: ['Halt! In the name of the Watch!', 'There! Stop that lord!', 'Stand where you are!', 'You’ll pay for that, my lord!', 'Seize him!'] },
   { ev: 'flock', lines: ['Mind the sheep!', 'Shoo, you’re scaring them!', 'Let them by, my lord, they don’t bite.', 'Come on, girls, round the nice lord.'] },
   { ev: 'stare', lines: ['Can I help you?', 'You’re staring, my lord.', 'Something on my face?'] },
 ];
@@ -93,7 +95,7 @@ let nextIdle = 0;
 /** Something happened to someone near you: maybe they say something. `pan` is -1 (left) to 1 (right). */
 export function speak(ev: BarkEvent, who: Speaker, opts: { name?: string; theirs?: string; pan?: number } = {}) {
   const now = performance.now() / 1000;
-  const reaction = ev === 'bumped' || ev === 'dodged' || ev === 'knocked' || ev === 'blocked' || ev === 'flock' || ev === 'robbed';
+  const reaction = ev === 'bumped' || ev === 'dodged' || ev === 'knocked' || ev === 'blocked' || ev === 'flock' || ev === 'robbed' || ev === 'halt';
   if (reaction ? now - bark.at < 2.5 : now < nextIdle) return;
   const seat = play.seat ? HOUSES[play.seat.house] : undefined;
   const home = !!seat && Math.hypot(me.x - seat.pos[0], me.z - seat.pos[1]) < 120;

@@ -11,7 +11,7 @@ import { NearMark, RobinhoodChain } from './NearMark.tsx';
 import { FullMap, RaceTicker, Radar, openMap, waypoint } from './Radar.tsx';
 import { PLACES, STABLES } from './realm/places.ts';
 import { NearPill } from './NearMark.tsx';
-import { Bark, AreaName, Card, Objective, Status, Talk, Tips } from './StoryHud.tsx';
+import { Bark, AreaName, Card, Objective, Status, Talk, Tips, WatchHud } from './StoryHud.tsx';
 import { Touch } from './Touch.tsx';
 import { TOUCH } from './realm/play.ts';
 import { GameHud } from './games/GameHud.tsx';
@@ -42,6 +42,7 @@ export function PlayHud() {
           {!p.racing && !p.game && p.inside < 0 && <Radar size={TOUCH ? 108 : 210} />}
           {!p.racing && !p.game && p.inside < 0 && !p.panel && !watching && <RaceTicker />}
           <Status />
+          <WatchHud />
           {!p.game && !p.racing && <ChainBar />}
           <AreaName />
           <RoadBar />

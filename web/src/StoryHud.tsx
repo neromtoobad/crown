@@ -8,6 +8,7 @@ import { fmt, lastPay, ledger } from './realm/ledger.ts';
 import { held } from './chain/game.ts';
 import { sigilURL } from './realm/sigils.ts';
 import { chain, onChain, useChain } from './chain/evm.ts';
+import { FINE, LOSE_AFTER, watch } from './realm/watch.ts';
 import { abandon, beatenHouse, current, nextHint, nextHouse, nextLine, road, story, timeLeft } from './realm/missions.ts';
 import { TOUCH, me, play, usePlay, press } from './realm/play.ts';
 import { MARKER } from './realm/Story.tsx';
@@ -166,7 +167,9 @@ export function Tips() {
   // Wait for whoever is talking to finish: a tip over a cutscene is just noise.
   const talking = !!story.talk;
   useEffect(() => {
-    if (talking || seen.current.has(want)) return;
+    if (talking) return;
+    // Already seen this one: whatever tip was up for something else (the reins, after you step down) goes.
+    if (seen.current.has(want)) { setTip((t) => (t === TIPS[want] ? t : undefined)); return; }
     seen.current.add(want);
     try { localStorage.setItem('crownfall.tips', JSON.stringify([...seen.current])); } catch { /* private window */ }
     setTip(TIPS[want]);
@@ -212,6 +215,25 @@ export function Status() {
         ? <>House {h.name}<small className="live"> · $CROWN · testnet</small></>
         : <>House {h.name} · practice $CROWN</>}</div>
       <div className="crowns" title={`Renown ${story.saved.renown}`}>{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < crowns ? 'on' : ''}>♛</i>)}</div>
+    </div>
+  );
+}
+
+/** How badly the Watch wants you: five marks, a word on what it means, and how close you are to losing them. */
+export function WatchHud() {
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 200); return () => clearInterval(i); }, []);
+  const l = watch.level;
+  if (!l || play.game || play.racing) return null;
+  const fresh = performance.now() / 1000 - watch.rose < 1.2;
+  const lose = Math.min(1, watch.unseen / LOSE_AFTER(l));
+  const what = l === 1 ? 'A watchman is after you' : l < 3 ? 'The Watch is after you' : l < 5 ? 'Watch chariots on your tail' : 'The whole Watch is out';
+  return (
+    <div className={`watch-hud ${fresh ? 'fresh' : ''}`}>
+      <div className="marks">{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < l ? 'on' : ''} />)}</div>
+      <b>{what}</b>
+      <span>{lose > 0.02 ? 'Out of sight. Keep it up and they lose you.' : `Lose them, hide indoors, or let them catch you and pay ${FINE[l]} practice $CROWN.`}</span>
+      <div className="lose"><em style={{ width: `${lose * 100}%` }} /></div>
     </div>
   );
 }

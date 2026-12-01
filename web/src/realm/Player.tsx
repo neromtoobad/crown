@@ -23,6 +23,7 @@ import { fitHips, useMoves } from './moves.ts';
 import { findPlace } from './places.ts';
 import { act } from './act.ts';
 import { RIDE_MAX, ride, takeable } from './ride.ts';
+import { crime } from './watch.ts';
 
 
 
@@ -227,7 +228,7 @@ function Player({ seat }: { seat: Seat }) {
         } else if (play.prompt?.id === 'take') {
           // Up onto a cart or chariot off the road: it's yours (its owner won't agree).
           const t = takeable.find(me.x, me.z), r = t && takeable.take(t.veh, now);
-          if (r) { r.on = true; r.v = 0; ride.now = r; play.driving = true; emitPlay(); }
+          if (r) { if (ride.now !== r) crime(r.kind); r.on = true; r.v = 0; ride.now = r; play.driving = true; emitPlay(); }
         } else if (play.prompt) act(play.prompt);
       }
       if (k === 'c' && !play.driving && play.inside < 0) {
@@ -266,7 +267,7 @@ function Player({ seat }: { seat: Seat }) {
         // People are as solid as walls to it: they leap aside (below), and whoever can't brings the team up short.
         // Unless it is going at a fair lick: then they go down under the horses, and the team carries on.
         let r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car');
-        if (r.who && Math.abs(c.v) > 9 && knockDown(r.who, now)) { shake.current = Math.max(shake.current, 0.35); r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car'); }
+        if (r.who && Math.abs(c.v) > 9 && knockDown(r.who, now)) { crime((r.who.userData as { watch?: boolean }).watch ? 'watchman' : 'knock'); shake.current = Math.max(shake.current, 0.35); r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car'); }
         if (r.hit || r.who) { hitAny = true; fx = r.x - px; fz = r.z - pz; }
       }
       // Scraping along a wall keeps the speed you actually make along it; driving into one stops you.
