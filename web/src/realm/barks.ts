@@ -9,10 +9,12 @@ import { voice } from './sound.ts';
 import { chain, units } from '../chain/evm.ts';
 import { crowd } from './collide.ts';
 
-export type BarkEvent = 'greet' | 'bumped' | 'dodged' | 'stare' | 'knocked' | 'blocked' | 'flock' | 'robbed' | 'halt';
+export type BarkEvent = 'greet' | 'bumped' | 'dodged' | 'stare' | 'knocked' | 'blocked' | 'flock' | 'robbed' | 'halt' | 'up' | 'dived' | 'grudge' | 'saw' | 'cheer';
 export type Speaker = 'man' | 'woman' | 'soldier' | 'lord';
 interface Ctx {
   ev: BarkEvent; who: Speaker; driving: boolean; running: boolean; renown: number; home: boolean; house: string; theirs?: string;
+  /** For a grudge: what they hold against you (see react.ts). */
+  why?: string;
   /** What the town knows from the chain right now: a shut house, a dear or cheap coin, the house leading the season,
    *  the house that took the last cup. Undefined when there's nothing to say about it. */
   shut?: string; dear?: string; cheap?: string; leader?: string; leading: boolean; lastWin?: string;
@@ -47,6 +49,25 @@ const RULES: Rule[] = [
   { ev: 'robbed', who: 'soldier', lines: ['That’s a House chariot, you dog!', 'Stop, in the name of the House!', 'Guards! Someone’s taken the chariot!'] },
   // The Watch has you in sight.
   { ev: 'halt', lines: ['Halt! In the name of the Watch!', 'There! Stop that lord!', 'Stand where you are!', 'You’ll pay for that, my lord!', 'Seize him!'] },
+  // Back on their feet after you ran them down, or after diving clear.
+  { ev: 'up', lines: ['You could’ve killed me!', 'I’ll remember your face, my lord!', 'Somebody fetch the Watch!', 'Look at my good coat!', 'Drive like that again and see what happens!'] },
+  { ev: 'up', who: 'soldier', lines: ['That’s assault on a soldier of the House!', 'You’ll answer for that, lord or no lord.'] },
+  { ev: 'dived', lines: ['Gods! Nearly had me!', 'Watch the road, you lunatic!', 'I’m too old to be diving into ditches!', 'My knees! You’ve done my knees!', 'Missed me! Try harder, why don’t you!'] },
+  { ev: 'dived', who: 'soldier', lines: ['That’s going in my report!', 'Nearly took my head off!'] },
+  // They remember you. Meet them again within a few minutes and they let you know.
+  { ev: 'grudge', lines: ['You again.', 'Stay away from me, my lord.', 'Haven’t you done enough?'] },
+  { ev: 'grudge', when: (c) => c.why === 'knocked', lines: ['That’s him! The one who ran me down!', 'Come to finish the job, have you?', 'I’ve still got the hoof marks, thank you.', 'My back’s not right since you, my lord.'] },
+  { ev: 'grudge', when: (c) => c.why === 'robbed', lines: ['Where’s my cart, thief?', 'You owe me a horse!', 'Thief! He’s back!'] },
+  { ev: 'grudge', when: (c) => c.why === 'dived', lines: ['You nearly flattened me back there.', 'I had to dive in a ditch because of you!', 'Keep that chariot away from me.'] },
+  { ev: 'grudge', when: (c) => c.why === 'bumped', lines: ['Mind your elbows this time.', 'Twice in one day, my lord?', 'Watch where you walk, this time.'] },
+  { ev: 'saw', lines: ['I saw what you did back there.', 'Keep away, I saw you on the road.', 'Shameful, and you a lord.', 'The whole road saw that, my lord.'] },
+  { ev: 'saw', when: (c) => c.why === 'knocked', lines: ['Ran that poor soul down, you did.', 'I saw you put that one under your wheels.', 'They’re still picking themselves up, no thanks to you.'] },
+  { ev: 'saw', when: (c) => c.why === 'robbed', lines: ['I saw you take that cart, thief.', 'Stealing carts now, my lord?', 'Some lord. Robbing carters on the highway.'] },
+  { ev: 'saw', who: 'soldier', lines: ['I saw that. One more and it’s the Watch.', 'We know your face now, my lord.'] },
+  // Your house leads the season, or took the last cup.
+  { ev: 'cheer', lines: [(c) => `${c.house}! ${c.house}!`, (c) => `There goes the pride of ${c.house}!`, 'Huzzah! Bring us the Throne, my lord!', 'Three cheers for the leaders!', 'That’s the one! That’s our lord!'] },
+  { ev: 'cheer', when: (c) => !!c.lastWin && c.lastWin === c.house, lines: [(c) => `${c.house} took the cup! Huzzah!`, 'What a race, my lord! What a race!', 'I had a coin on you! Thank you, my lord!'] },
+  { ev: 'cheer', who: 'soldier', lines: [(c) => `For ${c.house}!`, 'Well ridden, my lord.'] },
   { ev: 'flock', lines: ['Mind the sheep!', 'Shoo, you’re scaring them!', 'Let them by, my lord, they don’t bite.', 'Come on, girls, round the nice lord.'] },
   { ev: 'stare', lines: ['Can I help you?', 'You’re staring, my lord.', 'Something on my face?'] },
 ];
@@ -61,6 +82,15 @@ const NAMES: Record<Speaker, string[]> = {
 export const bark = { text: '', who: '', at: -1e9 };
 /** What the town remembers: the house that took the last cup (the race caller sets it). */
 export const town = { lastWin: -1, lastWinAt: 0 };
+if (import.meta.env.DEV) Object.assign(window, { __town: town, __bark: bark });
+
+/** Your house leads the season or took the last cup: folk may cheer you as you pass. */
+export function winning() {
+  const h = play.seat?.house;
+  if (h === undefined) return false;
+  const n = news(h);
+  return n.leading || n.lastWin === HOUSES[h].name;
+}
 
 /** The town's read of the chain right now. */
 function news(seatHouse: number | undefined) {
@@ -85,21 +115,23 @@ export function panOf(x: number, z: number) {
   return (dx * Math.cos(me.camYaw) - dz * Math.sin(me.camYaw)) / d;
 }
 /** A person (anything in the crowd) reacts out loud, using the kind and name their figure carries. */
-export function speakAs(ev: BarkEvent, p: { position: { x: number; z: number }; userData: { kind?: string; name?: string; theirs?: string } }) {
+export function speakAs(ev: BarkEvent, p: { position: { x: number; z: number }; userData: { kind?: string; name?: string; theirs?: string } }, why?: string) {
   const who = (p.userData.kind ?? 'man') as Speaker;
-  speak(ev, who, { name: p.userData.name, theirs: p.userData.theirs, pan: panOf(p.position.x, p.position.z) });
+  speak(ev, who, { name: p.userData.name, theirs: p.userData.theirs, pan: panOf(p.position.x, p.position.z), why });
 }
 const recent: string[] = [];
 let nextIdle = 0;
 
 /** Something happened to someone near you: maybe they say something. `pan` is -1 (left) to 1 (right). */
-export function speak(ev: BarkEvent, who: Speaker, opts: { name?: string; theirs?: string; pan?: number } = {}) {
+export function speak(ev: BarkEvent, who: Speaker, opts: { name?: string; theirs?: string; pan?: number; why?: string } = {}) {
   const now = performance.now() / 1000;
-  const reaction = ev === 'bumped' || ev === 'dodged' || ev === 'knocked' || ev === 'blocked' || ev === 'flock' || ev === 'robbed' || ev === 'halt';
-  if (reaction ? now - bark.at < 2.5 : now < nextIdle) return;
+  const reaction = ev !== 'greet' && ev !== 'stare';
+  // Being run down or diving clear speaks over a grumble from further off.
+  const urgent = ev === 'knocked' || ev === 'dived';
+  if (reaction ? now - bark.at < (urgent ? 0.8 : 2.5) : now < nextIdle) return;
   const seat = play.seat ? HOUSES[play.seat.house] : undefined;
   const home = !!seat && Math.hypot(me.x - seat.pos[0], me.z - seat.pos[1]) < 120;
-  const c: Ctx = { ev, who, driving: play.driving, running: me.speed > 9, renown: story.saved.renown, home, house: seat?.name ?? 'Velmont', theirs: opts.theirs, ...news(play.seat?.house) };
+  const c: Ctx = { ev, who, driving: play.driving, running: me.speed > 9, renown: story.saved.renown, home, house: seat?.name ?? 'Velmont', theirs: opts.theirs, why: opts.why, ...news(play.seat?.house) };
   let best: Rule[] = [], top = -1;
   for (const r of RULES) {
     if (r.ev !== ev || (r.who && r.who !== who) || (r.when && !r.when(c))) continue;

@@ -15,6 +15,8 @@ import { marketLayout } from './Market.tsx';
 import { CAPITAL, HOUSES, LANDMARKS, yardOf } from './layout.ts';
 import { dry, free, moveBody, radiusOf } from './collide.ts';
 import { DOWN_FOR, fallen, gather, notice, rest, unturn, useSolid } from './People.tsx';
+import { feel, held } from './react.ts';
+import { me } from './play.ts';
 import { LOW } from './quality.ts';
 import { Mover, useMoves, type Move } from './moves.ts';
 
@@ -350,7 +352,7 @@ export function Lives() {
       if (l.rough && nav?.ready) { const to = l.route[l.k]; const f = nav.find(l.x, l.z, to.x, to.z); if (f) { l.path = f; l.t = 0; } l.rough = false; }
       const p = l.path!;
       const u = l.body?.obj.userData as { down?: number; bump?: number; dodge?: number } | undefined;
-      if (u?.down !== undefined) continue; // lying in the road: the round waits
+      if (u?.down !== undefined || (u && held(u as never, now))) continue; // lying in the road, or diving, cheering or glaring: the round waits
       // Folk near you mind what's in their way: they stop short of you, a horse or a chariot, and wait.
       let go = 1;
       if (l.body && l.d < 40) {
@@ -407,7 +409,8 @@ export function Lives() {
         if (!b) continue;
         b.life = l; l.body = b;
         b.mats.forEach((m, i) => m.color.copy(b.base[i]).lerp(l.tint, 0.3));
-        b.obj.userData.name = l.name; b.obj.userData.down = undefined;
+        // What they remember of you is theirs, not the body's (react.ts keys memory on `self`).
+        Object.assign(b.obj.userData, { name: l.name, down: undefined, self: l, dive: undefined, feel: undefined, met: undefined, cheered: undefined });
         b.obj.visible = true;
         b.obj.position.set(l.x, walkY(l.x, l.z), l.z); b.obj.rotation.y = l.yaw;
         b.mover.play(l.mode === 'going' ? 'walk' : l.route[l.k].moves[0] ?? 'idle', 0, false, Math.random());
@@ -430,6 +433,14 @@ export function Lives() {
         const t = now - u.down;
         if (t < DOWN_FOR && t >= 0) { fallen(b, b.mover, t); pose(dt); continue; }
         u.down = undefined;
+      }
+      // Diving clear of a chariot, cheering you by or shaking a fist at you: that, not their round, facing you.
+      if (feel(b.obj, b.mover, now)) {
+        if ((b.obj.userData as { feel?: unknown }).feel) { let dy = Math.atan2(me.x - l.x, me.z - l.z) - l.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); l.yaw += dy * Math.min(1, dt * 5); }
+        l.next = 0;
+        pose(dt);
+        b.obj.position.set(l.x, walkY(l.x, l.z), l.z); b.obj.rotation.y = l.yaw;
+        continue;
       }
       const close = l.d < 16;
       if (close) unturn(b.obj);

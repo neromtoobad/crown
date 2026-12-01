@@ -10,7 +10,9 @@ import { walkY } from './bridges.ts';
 import { HOUSES, ROADS, roadCurve, routeBetween, yardOf } from './layout.ts';
 import { beastLists, crowd as solidCrowd, driven, radiusOf } from './collide.ts';
 import { me, myWidth, play } from './play.ts';
-import { speakAs } from './barks.ts';
+import { speakAs, winning } from './barks.ts';
+import { feel, grudge, held as busy, remember, type Feel } from './react.ts';
+import { watch } from './watch.ts';
 import { Mover, useMoves } from './moves.ts';
 import { LOW } from './quality.ts';
 
@@ -31,6 +33,16 @@ export function notice(o: THREE.Object3D, now: number, dt: number) {
     u.head.parent!.getWorldQuaternion(qb);
     qc.setFromAxisAngle(UP, THREE.MathUtils.clamp(rel, -1.05, 1.05) * u.look);
     u.head.quaternion.copy(qb.invert().multiply(qc.multiply(qa)));
+  }
+  // They remember you: once you're close, someone you wronged (or who saw it) says so and shakes a fist. If your
+  // house is winning, folk with nothing against you may cheer you by, on foot or at the reins.
+  const f = o.userData as { met?: number; cheered?: number; feel?: Feel; down?: number; dive?: number };
+  const g = grudge(o as never);
+  // Just happened: they've had their say already. It's meeting you again later that they remember.
+  if (play.mode === 'play' && !play.racing && !play.game && d < 10 && now - (f.met ?? -999) > 45 && f.down === undefined && f.dive === undefined && !f.feel && !(g && g.age < 20)) {
+    f.met = now;
+    if (g) { f.feel = { move: 'angry', at: now, for: 2.4 }; speakAs(g.why === 'saw' ? 'saw' : 'grudge', o as never, g.why === 'saw' ? g.of : g.why); u.greeted = now; return; }
+    if (!watch.level && now - (f.cheered ?? -999) > 180 && winning() && Math.random() < 0.6) { f.cheered = now; f.feel = { move: 'cheer', at: now, for: 2.9 }; speakAs('cheer', o as never); u.greeted = now; return; }
   }
   if (!playing) return;
   // A word as you pass close, once in a long while per person; a remark if you loiter right by them.
@@ -137,6 +149,7 @@ const columns = new Map<string, { x: number; z: number }[]>();
 function stride(w: Walker, hz: Hazard[], now: number, dt: number, reach: number, mode: 'road' | 'loop' | 'file', slot = 0) {
   const u = w.obj.userData as { bump?: number; dodge?: number; down?: number };
   if (u.down !== undefined) { w.v = 0; return 0; }
+  if (busy(u as never, now)) { w.v = 0; faceYou(w.obj, dt); return 0; }
   const since = now - (u.bump ?? -9);
   const leap = u.dodge && since < 3 ? u.dodge : 0;
   const px = w.obj.position.x, pz = w.obj.position.z;
@@ -207,6 +220,13 @@ function stride(w: Walker, hz: Hazard[], now: number, dt: number, reach: number,
   return dt > 0 ? Math.hypot(mx, mz) / (w.speed * dt) : 0;
 }
 
+/** Turn a figure that has stopped to react toward you. */
+export function faceYou(o: THREE.Object3D, dt: number) {
+  let dy = Math.atan2(me.x - o.position.x, me.z - o.position.z) - o.rotation.y;
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  o.rotation.y += dy * Math.min(1, dt * 5);
+}
+
 /** How long someone a chariot knocked flat takes to fall, lie there, get up and give you a piece of their mind. */
 export const DOWN_FOR = 12;
 /** Road folk further than this from the camera (either way) aren't drawn. */
@@ -217,6 +237,7 @@ export function knockDown(p: { userData: object }, now: number) {
   if (!u.canFall || u.down !== undefined) return false;
   u.down = now; u.shouted = false;
   speakAs('knocked', p as never);
+  remember(p as never, 'knocked');
   return true;
 }
 export function fallen(w: { obj: THREE.Object3D }, m: Mover, t: number) {
@@ -225,7 +246,7 @@ export function fallen(w: { obj: THREE.Object3D }, m: Mover, t: number) {
   else if (t < 8.8) m.play('getUp', 0.3, true, 0, 1.6);               // picking themselves up
   else {
     m.play('angry', 0.4, false, 0.1, 1.1);                            // shaking a fist at you
-    if (!u.shouted) { u.shouted = true; speakAs('bumped', w.obj as never); }
+    if (!u.shouted) { u.shouted = true; speakAs('up', w.obj as never); }
   }
 }
 
@@ -238,6 +259,7 @@ function animate(w: Walker, rate: number, dt: number, now = 0) {
     if (t < DOWN_FOR && t >= 0) { fallen(w, m, t); w.mixer.update(dt); return; }
     u.down = undefined; m.play('walk', 0.5);
   }
+  if (feel(w.obj, m, now)) { w.mixer.update(dt); return; }
   if (m && u.dodge && now - (u.bump ?? -9) < 0.9) { m.play('run', 0.15); w.mixer.update(dt); return; }
   const g = w.gait;
   if (rate > 0.12) {

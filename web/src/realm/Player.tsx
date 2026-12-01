@@ -24,6 +24,7 @@ import { findPlace } from './places.ts';
 import { act } from './act.ts';
 import { RIDE_MAX, ride, takeable } from './ride.ts';
 import { crime } from './watch.ts';
+import { remember } from './react.ts';
 
 
 
@@ -288,7 +289,11 @@ function Player({ seat }: { seat: Seat }) {
           if (Math.abs(dx) > 48 || Math.abs(dz) > 48) continue;
           const along = (dx * hx + dz * hz) * fwd, across = Math.abs(dx * hz - dz * hx);
           if (along < (fwd > 0 ? -2.5 : -11) || along > (fwd > 0 ? reach : reach - 8) || across > 3.9) continue;
-          if (now - (p.userData.bump ?? -9) > 2) speakAs('dodged', p);
+          // The horses' heads close and coming fast: they throw themselves flat out of the way, and remember you for it.
+          const u = p.userData as { canFall?: boolean; watch?: boolean; noDive?: boolean; dive?: number; down?: number; bump?: number };
+          if (Math.abs(c.v) > 14 && fwd > 0 && along - body3[body3.length - 1][0] < 3 + Math.abs(c.v) * 0.35 && u.canFall && !u.watch && !u.noDive && u.dive === undefined && u.down === undefined) {
+            u.dive = now; speakAs('dived', p); remember(p as never, 'dived');
+          } else if (now - (u.bump ?? -9) > 2) speakAs('dodged', p);
           p.userData.bump = now; p.userData.dodge = side(p as Parameters<typeof side>[0], c.x, c.z, c.yaw) * 5.5;
         }
       }
@@ -328,7 +333,7 @@ function Player({ seat }: { seat: Seat }) {
         const r = moveBody(me.x, me.z, Math.sin(me.yaw) * go, Math.cos(me.yaw) * go, 0.9, true, undefined, myWidth());
         const got = Math.hypot(r.x - me.x, r.z - me.z);
         me.x = r.x; me.z = r.z;
-        if (r.who && me.speed > 0.05) { if (now - (r.who.userData.bump ?? -9) > 2) speakAs('bumped', r.who); r.who.userData.bump = now; if (me.speed > 9) r.who.userData.dodge = side(r.who, me.x, me.z, me.yaw) * 2.5; }
+        if (r.who && me.speed > 0.05) { if (now - (r.who.userData.bump ?? -9) > 2) { speakAs('bumped', r.who); remember(r.who as never, 'bumped'); } r.who.userData.bump = now; if (me.speed > 9) r.who.userData.dodge = side(r.who, me.x, me.z, me.yaw) * 2.5; }
         // Up against a wall or a person you only make the ground you really cover: no running on the spot.
         if ((r.hit || r.who) && go > 1e-4 && dt > 0) me.speed = Math.min(me.speed, Math.max(1.2, got / dt));
       }

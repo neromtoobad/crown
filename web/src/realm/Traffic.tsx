@@ -17,6 +17,7 @@ import { surfaced } from './materials.ts';
 import { kitUrl } from './kit.ts';
 import { DOWN_FOR, fallen, useCrowd, useSolid } from './People.tsx';
 import { speakAs } from './barks.ts';
+import { remember } from './react.ts';
 import { ride, takeable, type Ride } from './ride.ts';
 
 type Kind = 'cart' | 'chariot' | 'patrol' | 'flock';
@@ -289,9 +290,11 @@ export function Traffic() {
       // Then off to the nearer town along the road, for the guards.
       const nearStart = v.t < v.len / 2, tp = v.curve.getPointAt(nearStart ? END / v.len : 1 - END / v.len);
       v.taken = { x: ox, z: oz, yaw: Math.atan2(c.x - ox, c.z - oz), mode: 'shout', at: now, tx: tp.x, tz: tp.z };
-      ow.obj.userData.canFall = true;
+      // They can be knocked down, but Traffic poses them, so they don't dive (react.ts).
+      Object.assign(ow.obj.userData, { canFall: true, noDive: true });
       ow.obj.position.set(ox, walkY(ox, oz), oz);
       speakAs('robbed', ow.obj as never);
+      remember(ow.obj as never, 'robbed');
       const r: Ride = { veh: idx, kind: v.kind, house: v.house, name: v.kind === 'cart' ? 'the carter’s cart' : `House ${HOUSES[v.house].name}’s chariot`, x: c.x, z: c.z, yaw: c.yaw, v: 0, boost: 0, cool: 0, gait: v.cycle, on: true };
       return r;
     };
