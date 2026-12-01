@@ -25,6 +25,7 @@ import { act } from './act.ts';
 import { RIDE_MAX, ride, takeable } from './ride.ts';
 import { crime } from './watch.ts';
 import { remember } from './react.ts';
+import { askJob, jobPrompt } from './jobs.ts';
 
 
 
@@ -230,7 +231,8 @@ function Player({ seat }: { seat: Seat }) {
           // Up onto a cart or chariot off the road: it's yours (its owner won't agree).
           const t = takeable.find(me.x, me.z), r = t && takeable.take(t.veh, now);
           if (r) { if (ride.now !== r) crime(r.kind); r.on = true; r.v = 0; ride.now = r; play.driving = true; emitPlay(); }
-        } else if (play.prompt) act(play.prompt);
+        } else if (play.prompt?.id === 'job') askJob();
+        else if (play.prompt) act(play.prompt);
       }
       if (k === 'c' && !play.driving && play.inside < 0) {
         // Whistle for your chariot: it pulls up behind you.
@@ -268,7 +270,7 @@ function Player({ seat }: { seat: Seat }) {
         // People are as solid as walls to it: they leap aside (below), and whoever can't brings the team up short.
         // Unless it is going at a fair lick: then they go down under the horses, and the team carries on.
         let r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car');
-        if (r.who && Math.abs(c.v) > 9 && knockDown(r.who, now)) { crime((r.who.userData as { watch?: boolean }).watch ? 'watchman' : 'knock'); shake.current = Math.max(shake.current, 0.35); r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car'); }
+        if (r.who && Math.abs(c.v) > 9 && knockDown(r.who, now)) { const wu = r.who.userData as { watch?: boolean; thief?: boolean }; if (!wu.thief) crime(wu.watch ? 'watchman' : 'knock'); shake.current = Math.max(shake.current, 0.35); r = moveBody(px, pz, fx, fz, rad, true, stolen ? undefined : 'car'); }
         if (r.hit || r.who) { hitAny = true; fx = r.x - px; fz = r.z - pz; }
       }
       // Scraping along a wall keeps the speed you actually make along it; driving into one stops you.
@@ -437,8 +439,8 @@ function Player({ seat }: { seat: Seat }) {
       const take = !play.driving && !near && play.inside < 0 ? takeable.find(me.x, me.z) : undefined;
       const p = play.driving ? { id: 'car-out', verb: 'Step down', what: stolen ? `from ${stolen.name}` : 'from your chariot' }
         : near ? { id: 'car-in', verb: 'Ride', what: `your chariot of House ${house.name}` }
-          : take ? { id: 'take', verb: 'Take', what: take.what }
-            : findPlace(me.x, me.z, seat);
+          : take ? { id: 'take', verb: take.hired ? 'Drive' : 'Take', what: take.what }
+            : jobPrompt(me.x, me.z) ?? findPlace(me.x, me.z, seat);
       if (p?.id !== play.prompt?.id) { play.prompt = p; emitPlay(); }
     }
 

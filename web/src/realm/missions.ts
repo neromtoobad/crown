@@ -333,8 +333,14 @@ export function timeLeft() {
   return story.run.limit - (Date.now() - story.run.stepT0) / 1000;
 }
 
-/** Where the radar points: the step's target, the next gate, or (with no mission) the nearest giver with work. */
+/** A street job running alongside the story (jobs.ts) points the radar and the beam first. Set there, to keep the
+ *  two files from importing each other. */
+export const aside = { target: (): [number, number] | undefined => undefined };
+
+/** Where the radar points: a street job's target, the step's target, the next gate, or (with no mission) the nearest giver with work. */
 export function target(): [number, number] | undefined {
+  const j = aside.target();
+  if (j) return j;
   const c = current();
   if (!c || !story.run) return play.inside < 0 ? nextHint().target : undefined;
   if (c.step.gates) return c.step.gates()[story.run.gate];

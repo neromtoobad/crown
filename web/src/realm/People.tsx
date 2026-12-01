@@ -237,7 +237,8 @@ export function knockDown(p: { userData: object }, now: number) {
   if (!u.canFall || u.down !== undefined) return false;
   u.down = now; u.shouted = false;
   speakAs('knocked', p as never);
-  remember(p as never, 'knocked');
+  // A thief brought down on a job is no wrong done (jobs.ts).
+  if (!(u as { thief?: boolean }).thief) remember(p as never, 'knocked');
   return true;
 }
 export function fallen(w: { obj: THREE.Object3D }, m: Mover, t: number) {

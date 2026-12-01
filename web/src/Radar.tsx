@@ -9,6 +9,7 @@ import { GIVERS, current, walkIns, story, target } from './realm/missions.ts';
 import { PLACES, STABLES } from './realm/places.ts';
 import { route } from './realm/gps.ts';
 import { MARKER } from './realm/Story.tsx';
+import { jobs, offering } from './realm/jobs.ts';
 import { live as liveRace, toOff, useRace } from './realm/race.ts';
 
 const PX = 900; // the realm picture is PX × PX for SIZE × SIZE units
@@ -61,6 +62,8 @@ function blips(): Blip[] {
   const out: Blip[] = [];
   const open = new Set(walkIns().map((m) => m.giver.id));
   if (!story.run) for (const g of GIVERS) if (open.has(g.id)) out.push({ x: g.at[0], z: g.at[1], kind: 'giver', label: g.letter });
+  // Someone in each town with street work going (jobs.ts).
+  for (const g of jobs.givers) if (offering(g)) out.push({ x: g.x, z: g.z, kind: 'giver', label: '!' });
   for (const h of HOUSES) out.push({ x: h.pos[0], z: h.pos[1], kind: 'seat', color: h.colors[0], label: h.name[0] });
   const icon: Record<string, string> = { mint: '$', library: 'L', council: '♛', rookery: 'R', gate: 'G', stables: 'H' };
   // The Hippodrome is open to everyone from the start, so its pin is gold, not the dark of the other places.
@@ -220,7 +223,7 @@ export function FullMap() {
         <h2>Map</h2>
         {c ? <p className="obj">{c.mission.title}: {c.step.text().replace(/\*\*/g, '')}</p> : <p className="obj">No mission. Yellow letters are people with work for you.</p>}
         <ul className="legend">
-          <li><i className="sq" />Objective</li><li><i className="ltr">O</i>Mission giver</li><li><i className="dia" />Your waypoint (click the map)</li>
+          <li><i className="sq" />Objective</li><li><i className="ltr">O</i>Mission giver</li><li><i className="ltr">!</i>Street work</li><li><i className="dia" />Your waypoint (click the map)</li>
           <li><i className="dot" />Your chariot</li><li><i className="pl">$</i>Mint · <b>R</b> Rookery · <b>L</b> Library</li><li><i className="pl race">H</i>Hippodrome: race or bet, any time</li>
         </ul>
         {hover && <p className="hover">{hover}</p>}

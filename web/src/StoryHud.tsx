@@ -16,6 +16,7 @@ import { preload, sayLine, stopVoice } from './realm/vo.ts';
 import { voice } from './realm/sound.ts';
 import { NearMark } from './NearMark.tsx';
 import { bark } from './realm/barks.ts';
+import { jobLine, quitJob } from './realm/jobs.ts';
 
 /** "Buy some **$RAM** at the **Mint counter**" → the bold words in the marker's yellow. */
 function Rich({ text }: { text: string }) {
@@ -28,6 +29,16 @@ export function Objective() {
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(i); }, []);
   const c = current();
   if (story.talk) return null;
+  // A street job, while one runs, has the line (the story's chapter waits underneath).
+  const j = jobLine();
+  if (j) return (
+    <div className="objective job">
+      <span className="txt"><Rich text={j.text} /></span>
+      {j.meta && <span className="meta">{j.meta}</span>}
+      {j.left !== undefined && <span className={`meta clock ${j.left < 10 ? 'low' : ''}`}>{Math.max(0, Math.floor(j.left / 60))}:{String(Math.max(0, Math.floor(j.left % 60))).padStart(2, '0')}</span>}
+      <button className="quit" onClick={quitJob} title="Give up this job">Give up</button>
+    </div>
+  );
   if (!c) {
     if (play.inside >= 0) return null;
     return <div className="objective idle"><span className="txt"><Rich text={nextHint().text} /></span><span className="meta book"><kbd>J</kbd> Road Book</span></div>;

@@ -18,7 +18,7 @@ import { kitUrl } from './kit.ts';
 import { DOWN_FOR, fallen, useCrowd, useSolid } from './People.tsx';
 import { speakAs } from './barks.ts';
 import { remember } from './react.ts';
-import { ride, takeable, type Ride } from './ride.ts';
+import { lend, ride, takeable, type Ride } from './ride.ts';
 
 type Kind = 'cart' | 'chariot' | 'patrol' | 'flock';
 const COUNT: Record<Kind, number> = LOW ? { cart: 5, chariot: 2, patrol: 1, flock: 1 } : { cart: 12, chariot: 4, patrol: 3, flock: 3 };
@@ -46,6 +46,10 @@ interface Veh {
   free?: { x: number; z: number; yaw: number };
   /** Its owner, on foot since you took it: shouting, running for the town, then standing there fuming. */
   taken?: { x: number; z: number; yaw: number; mode: 'shout' | 'run' | 'stand'; at: number; tx: number; tz: number };
+  /** Lent to you for a street job: its carter stays in town (hidden), nobody shouts. */
+  hired?: boolean;
+  /** Racing you to the next town on a job's route (its own curve, not one of the roads). */
+  racing?: { cruise: number; road: number };
   sheep?: { ox: number; oz: number; x: number; z: number; yaw: number; cycle: number; graze: number; seed: number }[];
 }
 
@@ -258,21 +262,23 @@ export function Traffic() {
       v.dir = tan.x * Math.sin(f.yaw) + tan.z * Math.cos(f.yaw) >= 0 ? 1 : -1;
       v.t = THREE.MathUtils.clamp(u * v.len, END, v.len - END);
     }
-    v.free = undefined; v.taken = undefined; v.v = 0; v.resting = 3;
+    if (v.racing) { v.cruise = v.racing.cruise; v.racing = undefined; }
+    v.free = undefined; v.taken = undefined; v.hired = undefined; v.v = 0; v.resting = 3;
     const ow = ownerOf(v);
     ow.obj.userData.canFall = v.kind === 'cart'; ow.obj.userData.down = undefined;
     if (ride.now?.veh === idx) ride.now = undefined;
   };
   useEffect(() => {
     takeable.find = (x, z) => {
-      let best: { veh: number; what: string } | undefined, bd = 5.2;
+      let best: { veh: number; what: string; hired?: boolean } | undefined, bd = 5.2;
       vehs.forEach((v, idx) => {
-        if ((v.kind !== 'cart' && v.kind !== 'chariot') || v.far || (ride.now?.on && ride.now.veh === idx)) return;
+        if ((v.kind !== 'cart' && v.kind !== 'chariot') || v.far || v.racing || (ride.now?.on && ride.now.veh === idx)) return;
         // Nearest point on the line from its front to its tail.
         const sx = Math.sin(v.yaw), sz = Math.cos(v.yaw), len = CAR_BACK[v.kind] + 2.5;
         const a = THREE.MathUtils.clamp((v.x - x) * sx + (v.z - z) * sz, 0, len);
         const d = Math.hypot(v.x - sx * a - x, v.z - sz * a - z);
-        if (d < bd) { bd = d; best = { veh: idx, what: v.kind === 'cart' ? 'the carter’s cart' : `House ${HOUSES[v.house].name}’s chariot` }; }
+        const lent = ride.now?.veh === idx && ride.now.hired;
+        if (d < bd) { bd = d; best = { veh: idx, what: lent ? 'the cart you were lent' : v.kind === 'cart' ? 'the carter’s cart' : `House ${HOUSES[v.house].name}’s chariot`, hired: lent }; }
       });
       return best;
     };
@@ -298,7 +304,45 @@ export function Traffic() {
       const r: Ride = { veh: idx, kind: v.kind, house: v.house, name: v.kind === 'cart' ? 'the carter’s cart' : `House ${HOUSES[v.house].name}’s chariot`, x: c.x, z: c.z, yaw: c.yaw, v: 0, boost: 0, cool: 0, gait: v.cycle, on: true };
       return r;
     };
-    return () => { takeable.find = () => undefined; takeable.take = () => undefined; };
+    // ---- street jobs (jobs.ts)
+    /** A vehicle of this kind nobody is using, preferring one out of sight (so nobody sees it vanish from its road). */
+    const spare = (kind: Kind) => {
+      const ok = vehs.map((v, idx) => ({ v, idx })).filter(({ v, idx }) => v.kind === kind && !v.free && !v.taken && !v.racing && ride.now?.veh !== idx);
+      return (ok.find(({ v }) => v.far) ?? ok[0])?.idx;
+    };
+    lend.cart = (x, z) => {
+      const idx = spare('cart');
+      if (idx === undefined) return undefined;
+      if (ride.now) release(ride.now.veh);
+      // Standing on the road nearest you, facing along it.
+      let best = Infinity, ri = 0, u = 0;
+      SAMPLES.forEach((list, k) => { for (const p of list) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; ri = k; u = p.u; } } });
+      const c = CURVES[ri], p = c.getPointAt(u), tan = c.getTangentAt(u);
+      const v = vehs[idx], yaw = Math.atan2(tan.x, tan.z), sx = Math.sin(yaw), sz = Math.cos(yaw);
+      // Its front a cart's length on from that point, in the right-hand lane.
+      const fx = p.x + sx * CAR_BACK.cart - sz * LANE, fz = p.z + sz * CAR_BACK.cart + sx * LANE;
+      v.free = { x: fx, z: fz, yaw }; v.hired = true; v.v = 0;
+      const car = { x: fx - sx * CAR_BACK.cart, z: fz - sz * CAR_BACK.cart };
+      return { veh: idx, kind: 'cart', house: v.house, name: 'the cart you were lent', x: car.x, z: car.z, yaw, v: 0, boost: 0, cool: 0, gait: v.cycle, on: false, hired: true, keep: true };
+    };
+    lend.racer = (route) => {
+      const idx = spare('chariot');
+      if (idx === undefined || route.length < 2) return undefined;
+      const v = vehs[idx], curve = new THREE.CatmullRomCurve3(route.map((p) => new THREE.Vector3(p.x, 0, p.z)), false, 'centripetal');
+      v.racing = { cruise: v.cruise, road: v.road };
+      v.road = -1; v.curve = curve; v.len = curve.getLength(); v.t = END; v.dir = 1; v.v = 0; v.cruise = 0; v.resting = 0; v.held = 0; v.waited = 0;
+      return idx;
+    };
+    lend.go = (idx, speed) => { const v = vehs[idx]; if (v?.racing) v.cruise = speed; };
+    lend.where = (idx) => { const v = vehs[idx]; return v?.racing ? { k: THREE.MathUtils.clamp((v.t - END) / (v.len - 2 * END), 0, 1), x: v.x, z: v.z } : undefined; };
+    lend.done = (idx) => {
+      const v = vehs[idx];
+      if (!v?.racing) return;
+      // Onto the nearest real road where it stands (it is on one already: the route is made of roads).
+      v.free = { x: v.x, z: v.z, yaw: v.yaw };
+      release(idx);
+    };
+    return () => { takeable.find = () => undefined; takeable.take = () => undefined; lend.cart = () => undefined; lend.racer = () => undefined; lend.where = () => undefined; lend.done = () => {}; lend.go = () => {}; };
   });
   const o = useMemo(() => new THREE.Object3D(), []);
   const solid = useRef<{ x: number; z: number; r: number; veh: boolean }[]>([]);
@@ -322,7 +366,7 @@ export function Traffic() {
       if (r) {
         const ahead = CAR_BACK[v.kind as 'cart' | 'chariot'];
         v.free = { x: r.x + Math.sin(r.yaw) * ahead, z: r.z + Math.cos(r.yaw) * ahead, yaw: r.yaw };
-        if (!r.on && Math.hypot(r.x - cx, r.z - cz) > 110 && Math.hypot(r.x - me.x, r.z - me.z) > 110) { release(idx); return; }
+        if (!r.on && !r.keep && Math.hypot(r.x - cx, r.z - cz) > 110 && Math.hypot(r.x - me.x, r.z - me.z) > 110) { release(idx); return; }
       }
       // ---- moving on
       const head = along(v, 0, LANE);
@@ -380,7 +424,8 @@ export function Traffic() {
       if (!r) {
         v.v += THREE.MathUtils.clamp(v.cruise * go - v.v, -dt * 6, dt * (v.kind === 'chariot' ? 3 : 1.5));
         v.t += v.v * v.dir * dt;
-        if (v.resting <= 0 && (v.t > v.len - END || v.t < END)) { v.resting = 8 + Math.random() * 14; v.v = 0; }
+        if (v.racing) v.t = Math.min(v.t, v.len - END);
+        else if (v.resting <= 0 && (v.t > v.len - END || v.t < END)) { v.resting = 8 + Math.random() * 14; v.v = 0; }
       }
       v.spin += (r ? r.v : v.v) * dt;
       // While you drive it, you are what's solid (Player's `driven`), not it.
@@ -410,6 +455,7 @@ export function Traffic() {
           o.scale.setScalar(v.far || k % 2 === 0 ? 0 : 1); o.updateMatrix(); cartIm.crate.setMatrixAt(k * 2 + j, o.matrix);
         }
         if (v.taken) ownerFigure(v, carters[k], dt, now);
+        else if (v.hired) { carters[k].obj.visible = false; carters[k].obj.position.set(1e5, -500, 1e5); }
         else { const cp = along(v, 1.2, LANE + 2.3); walkFigure(carters[k], cp.x, cp.z, cp.yaw, v.v, dt, v.far, now); }
       } else if (v.kind === 'chariot') {
         const k = v.i;
