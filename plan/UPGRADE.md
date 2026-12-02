@@ -185,7 +185,7 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
     - **Half the screen went black in the first mission (Lantern Signals).** One pixel of the lighthouse beam came out as a non-number, and the glow pass (bloom) spread it into a black block that grew as the beam swept round. It only happened at High and Ultra quality; Low has no glow pass. Now the beam's value is kept in range, and so is the same kind of value in the sea.
       - Tested: Lantern Signals at High and Ultra shows the sea, ships and lamps the whole round. All eight other hall games played at High draw in every quarter of the screen.
     - **Files:** `web/src/realm/Roads.tsx`, `heights.ts`, `Player.tsx`, `Race.tsx`; `web/src/games/signals.tsx`.
-  - **Second round of play-testing fixes, done on 1 Dec (local, not live yet):**
+  - **Second round of play-testing fixes, done on 1 Dec (live):**
     - **A rider blocked the road a few seconds out of town.** Riders and carts stopped to rest 44 m from where their road starts. For roads out of the capital, that is still inside the town, right where you ride out. They also rested in the middle of the road, so nobody could get past. Now they:
       - rest only once they are clear of the town;
       - pull over onto the verge to rest;
