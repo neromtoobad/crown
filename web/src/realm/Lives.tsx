@@ -14,7 +14,7 @@ import { HOMES } from './Buildings.tsx';
 import { marketLayout } from './Market.tsx';
 import { CAPITAL, HOUSES, LANDMARKS, yardOf } from './layout.ts';
 import { dry, free, moveBody, radiusOf } from './collide.ts';
-import { DOWN_FOR, fallen, gather, notice, rest, unturn, useSolid } from './People.tsx';
+import { DOWN_FOR, cullable, fallen, gather, notice, rest, unturn, useSolid } from './People.tsx';
 import { feel, held } from './react.ts';
 import { sky } from './sky.ts';
 import { me } from './play.ts';
@@ -286,7 +286,7 @@ export function Lives() {
       obj.traverse((x) => {
         const m = x as THREE.Mesh;
         if (!m.isMesh) return;
-        m.castShadow = true; m.frustumCulled = false; meshes.push(m);
+        m.castShadow = true; cullable(m, obj); meshes.push(m);
         m.material = (Array.isArray(m.material) ? m.material : [m.material]).map((mt) => { const c = (mt as THREE.MeshStandardMaterial).clone(); mats.push(c); return c; }) as unknown as THREE.Material;
         if ((m.material as unknown as THREE.Material[]).length === 1) m.material = (m.material as unknown as THREE.Material[])[0];
       });

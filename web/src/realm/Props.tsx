@@ -51,6 +51,20 @@ export function Props({ name, items, shadows = true }: { name: string; items: Pl
     };
     return { geo, mat, size, centre };
   }, [gltf, name]);
+  // One batch per map square, so the renderer skips the squares out of view and, for shadows, every square beyond
+  // the sun's shadow area (one batch for the whole map could never be skipped, and drew every house twice a frame).
+  const cells = useMemo(() => {
+    const by = new Map<string, Place[]>();
+    for (const p of items) { const k = `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`; let l = by.get(k); if (!l) by.set(k, (l = [])); l.push(p); }
+    return [...by.entries()];
+  }, [items]);
+  return <>{cells.map(([k, list]) => <Cell key={k} items={list} geo={geo} mat={mat} size={size} centre={centre} shadows={shadows} />)}</>;
+}
+
+/** The width of a map square, in world units. */
+const CELL = 300;
+
+function Cell({ items, geo, mat, size, centre, shadows }: { items: Place[]; geo: THREE.BufferGeometry; mat: THREE.Material; size: THREE.Vector3; centre: THREE.Vector3; shadows: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const m = ref.current;
@@ -65,5 +79,5 @@ export function Props({ name, items, shadows = true }: { name: string; items: Pl
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
   }, [items, centre, size]);
-  return <instancedMesh ref={ref} args={[geo, mat, Math.max(1, items.length)]} castShadow={shadows} receiveShadow frustumCulled={false} />;
+  return <instancedMesh ref={ref} args={[geo, mat, Math.max(1, items.length)]} castShadow={shadows} receiveShadow />;
 }

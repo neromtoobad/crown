@@ -7,8 +7,8 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { walkY } from './bridges.ts';
-import { HOUSES, ROADS, roadCurve } from './layout.ts';
-import { beastLists, crowd, driven, moveBody, radiusOf, setBeasts } from './collide.ts';
+import { CAPITAL, HOUSES, ROADS, roadCurve } from './layout.ts';
+import { beastLists, crowd, driven, dry, moveBody, radiusOf, setBeasts } from './collide.ts';
 import { me, play } from './play.ts';
 import { LOW } from './quality.ts';
 import { M } from './race.ts';
@@ -29,8 +29,12 @@ const CRUISE: Record<Kind, [number, number]> = { cart: [3.4, 4.4], chariot: [8.5
 const LANE = 1.75;
 /** Half its width, for deciding whether someone is in its way. */
 const HALF: Record<Kind, number> = { cart: 1.6, chariot: 1.7, patrol: 1.5, flock: 2.2 };
-/** It turns round this far short of the end of a road (the end is a keep or the capital's heart). */
+/** A job's racer starts and stops this far short of the ends of its route. */
 const END = 44;
+/** How far out from a town's middle its streets run: road traffic turns round beyond this, never in the streets. */
+const TOWN_R = 80, CAPITAL_R = 122;
+/** How far to the side it pulls over, onto the verge, to let you by or while it waits. */
+const ASIDE = 3.4;
 const FAR = LOW ? 260 : 420;
 const SHEEP = 6;
 /** Sheep are modelled a metre-ish long; this brings them to the people's scale. */
@@ -41,6 +45,8 @@ interface Veh {
   road: number; curve: THREE.CatmullRomCurve3; len: number; t: number; dir: 1 | -1;
   cruise: number; v: number; cycle: number;
   held: number; waited: number; shouted: number; resting: number;
+  /** How far it has pulled over onto the verge (0 in its lane), and how long it has stayed on for you at a road end. */
+  aside: number; stay: number;
   x: number; z: number; yaw: number; far: boolean; spin: number;
   /** Taken off the road by you: where its front is now (it follows `ride.now`, not the road). */
   free?: { x: number; z: number; yaw: number };
@@ -55,6 +61,21 @@ interface Veh {
 
 const CURVES = ROADS.map(roadCurve);
 const LENS = CURVES.map((c) => c.getLength());
+/** Where on each road traffic turns round: just outside the town at each end, [from its start, from its end]. */
+const ENDS = ROADS.map((r, ri) => {
+  const out = (k: number | 'capital', fromStart: boolean) => {
+    const [cx, cz, R] = k === 'capital' ? [CAPITAL.pos[0] + 20, CAPITAL.pos[1], CAPITAL_R] : [HOUSES[k].pos[0], HOUSES[k].pos[1] + 8, TOWN_R];
+    for (let d = 0; d < LENS[ri] / 2; d += 2) {
+      const q = CURVES[ri].getPointAt((fromStart ? d : LENS[ri] - d) / LENS[ri]);
+      if (Math.hypot(q.x - cx, q.z - cz) > R) return d + 8;
+    }
+    return LENS[ri] / 3;
+  };
+  return [out(r.from, true), out(r.to, false)] as const;
+});
+/** The stretch of its road a vehicle drives: from just outside one town to just outside the other. */
+const lo = (v: Veh) => (v.road >= 0 ? ENDS[v.road][0] : END);
+const hi = (v: Veh) => v.len - (v.road >= 0 ? ENDS[v.road][1] : END);
 const pa = new THREE.Vector3(), ta = new THREE.Vector3();
 /** A point `back` units behind the front of a vehicle, `lat` to its right; writes `spot`. */
 const spot = { x: 0, z: 0, yaw: 0 };
@@ -67,6 +88,7 @@ function along(v: Veh, back: number, lat: number) {
   }
   const d = THREE.MathUtils.clamp(v.t - back * v.dir, 0, v.len), u = d / v.len;
   v.curve.getPointAt(u, pa); v.curve.getTangentAt(u, ta).multiplyScalar(v.dir);
+  lat += v.aside;
   spot.x = pa.x - ta.z * lat; spot.z = pa.z + ta.x * lat; spot.yaw = Math.atan2(ta.x, ta.z);
   return spot;
 }
@@ -89,16 +111,16 @@ function makeTraffic(): Veh[] {
       const own = roadsOf(house), road = kind === 'patrol' || kind === 'chariot' ? own[Math.floor(rnd() * own.length)] : Math.floor(rnd() * ROADS.length);
       const len = LENS[road], dir = rnd() < 0.5 ? 1 : -1;
       const v: Veh = {
-        kind, i, house, road, curve: CURVES[road], len, dir, t: END + rnd() * (len - 2 * END),
+        kind, i, house, road, curve: CURVES[road], len, dir, t: ENDS[road][0] + rnd() * (len - ENDS[road][0] - ENDS[road][1]),
         cruise: CRUISE[kind][0] + rnd() * (CRUISE[kind][1] - CRUISE[kind][0]), v: 0, cycle: rnd() * 10,
-        held: 0, waited: 0, shouted: -99, resting: 0, x: 0, z: 0, yaw: 0, far: true, spin: 0,
+        held: 0, waited: 0, shouted: -99, resting: 0, aside: 0, stay: 0, x: 0, z: 0, yaw: 0, far: true, spin: 0,
       };
       if (kind === 'flock') v.sheep = Array.from({ length: SHEEP }, (_, k) => ({ ox: (rnd() - 0.5) * 3, oz: 2 + k * 1.3 + rnd(), x: 0, z: 0, yaw: 0, cycle: rnd(), graze: 0, seed: rnd() * 100 }));
       out.push(v);
     }
   });
   // Spread out: nobody starts on top of anyone else on the same road and side.
-  for (const a of out) for (const b of out) if (a !== b && a.road === b.road && a.dir === b.dir && Math.abs(a.t - b.t) < 30) b.t = THREE.MathUtils.clamp(b.t + 40, END, b.len - END);
+  for (const a of out) for (const b of out) if (a !== b && a.road === b.road && a.dir === b.dir && Math.abs(a.t - b.t) < 30) b.t = THREE.MathUtils.clamp(b.t + 40, lo(b), hi(b));
   return out;
 }
 
@@ -260,7 +282,7 @@ export function Traffic() {
       const tan = CURVES[ri].getTangentAt(u);
       v.road = ri; v.curve = CURVES[ri]; v.len = LENS[ri];
       v.dir = tan.x * Math.sin(f.yaw) + tan.z * Math.cos(f.yaw) >= 0 ? 1 : -1;
-      v.t = THREE.MathUtils.clamp(u * v.len, END, v.len - END);
+      v.t = THREE.MathUtils.clamp(u * v.len, lo(v), hi(v));
     }
     if (v.racing) { v.cruise = v.racing.cruise; v.racing = undefined; }
     v.free = undefined; v.taken = undefined; v.hired = undefined; v.v = 0; v.resting = 3;
@@ -377,10 +399,11 @@ export function Traffic() {
       if (r) {
         go = 0; v.v = Math.abs(r.v);
       } else if (v.resting > 0) {
-        // Waiting at the end of its road; turns for home once nobody near is watching.
+        // Waiting at the end of its road, pulled over on the verge; turns for home once nobody near is watching
+        // (or, if you hang about, after half a minute anyway).
         v.resting -= dt; go = 0;
-        if (v.resting <= 0 && Math.hypot(me.x - v.x, me.z - v.z) < 70) v.resting = 2;
-        else if (v.resting <= 0) { v.dir = (v.dir * -1) as 1 | -1; v.t = THREE.MathUtils.clamp(v.t, END, v.len - END); }
+        if (v.resting <= 0 && Math.hypot(me.x - v.x, me.z - v.z) < 70 && v.stay < 30) { v.resting = 2; v.stay += 2; }
+        else if (v.resting <= 0) { v.dir = (v.dir * -1) as 1 | -1; v.t = THREE.MathUtils.clamp(v.t, lo(v), hi(v)); v.stay = 0; }
       } else {
         // Queue behind slower traffic on the same side.
         for (const w of vehs) {
@@ -412,6 +435,15 @@ export function Traffic() {
         if (youOnFoot && blocks(me.x, me.z, 0.9)) { go = 0; blockedByYou = true; }
         if ((play.driving || play.racing) && driven.some((b) => blocks(b.x, b.z, b.r))) { go = 0; blockedByYou = true; }
       }
+      // Held up by you, or waiting at a road end: it pulls over onto the verge (if there's dry ground there), so you
+      // can get by; back into its lane once you're past. Not with a flock: the sheep go where they please.
+      if (!r && !v.sheep) {
+        const want = (v.resting > 0 || v.held > 1.2) && v.racing === undefined ? ASIDE : 0;
+        if (want > v.aside) {
+          const p = along(v, 0, LANE + 1.2);
+          if (dry(p.x, p.z)) v.aside = Math.min(want, v.aside + dt * 1.6);
+        } else v.aside = Math.max(want, v.aside - dt * (v.held > 0 ? 0 : 0.8));
+      }
       // Its carter, shepherdess or a patrolman knocked flat: it waits for them.
       if (!r && crewOf(v).some((c) => c.obj.userData.down !== undefined)) go = 0;
       // Held up by you: after a moment, they let you know.
@@ -425,7 +457,7 @@ export function Traffic() {
         v.v += THREE.MathUtils.clamp(v.cruise * go - v.v, -dt * 6, dt * (v.kind === 'chariot' ? 3 : 1.5));
         v.t += v.v * v.dir * dt;
         if (v.racing) v.t = Math.min(v.t, v.len - END);
-        else if (v.resting <= 0 && (v.t > v.len - END || v.t < END)) { v.resting = 8 + Math.random() * 14; v.v = 0; }
+        else if (v.resting <= 0 && (v.t > hi(v) || v.t < lo(v))) { v.resting = 8 + Math.random() * 14; v.v = 0; }
       }
       v.spin += (r ? r.v : v.v) * dt;
       // While you drive it, you are what's solid (Player's `driven`), not it.

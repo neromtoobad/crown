@@ -185,6 +185,21 @@ Built in our own medieval world. Each line stands alone, so we can ship them one
     - **Half the screen went black in the first mission (Lantern Signals).** One pixel of the lighthouse beam came out as a non-number, and the glow pass (bloom) spread it into a black block that grew as the beam swept round. It only happened at High and Ultra quality; Low has no glow pass. Now the beam's value is kept in range, and so is the same kind of value in the sea.
       - Tested: Lantern Signals at High and Ultra shows the sea, ships and lamps the whole round. All eight other hall games played at High draw in every quarter of the screen.
     - **Files:** `web/src/realm/Roads.tsx`, `heights.ts`, `Player.tsx`, `Race.tsx`; `web/src/games/signals.tsx`.
+  - **Second round of play-testing fixes, done on 1 Dec (local, not live yet):**
+    - **A rider blocked the road a few seconds out of town.** Riders and carts stopped to rest 44 m from where their road starts. For roads out of the capital, that is still inside the town, right where you ride out. They also rested in the middle of the road, so nobody could get past. Now they:
+      - rest only once they are clear of the town;
+      - pull over onto the verge to rest;
+      - rest for no more than 30 seconds in one place;
+      - pull over when they have held you up for a moment.
+      - Tested: on the roads out of the capital, no rider or cart rests in the road near the town. One that holds you up pulls onto the verge within a few seconds, and you ride past.
+    - **The game lagged.** The forest, houses, props and townsfolk were drawn every frame, even when they were behind you or off screen. Now each is split into patches, and the game skips the patches the camera can't see, both for the picture and for the shadows. Townsfolk out of view are skipped too.
+      - Tested: same spot, same settings, High quality, alternating the live version and this one three times each:
+        - Triangles drawn per frame fell from about 16 million to 7 million standing, and from 27 to 10 million driving.
+        - Frame rate went from about 18 to 23 standing, and from about 20 to 30 driving.
+        - The test machine was heavily loaded, so these numbers are lower than a normal machine would get; the gain is the point.
+      - Tested: the capital seen from four turning angles shows the same crowds, trees and houses as before, with nothing popping in at the screen edges. Every townsperson's culling bubble was checked to contain their body.
+      - Low quality is still about twice as fast as High, if a machine struggles.
+    - **Files:** `web/src/realm/Traffic.tsx`, `Forest.tsx`, `Props.tsx`, `People.tsx`, `Lives.tsx`.
 - **Sound.** Town noise, hooves, shouts, and minstrels playing while you ride.
 
 ### 6. A simple brawl (optional, later)

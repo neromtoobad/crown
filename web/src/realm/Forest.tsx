@@ -163,11 +163,31 @@ const CLEAR: { x: number; z: number; r: number }[] = [
   { x: HIPPODROME.pos[0], z: HIPPODROME.pos[1], r: 160 },
 ];
 
+/** Trees are drawn in map squares this wide, so the renderer skips squares out of view, and for shadows every square
+ * beyond the sun's shadow area. (One batch for the whole forest could never be skipped: all 9,000 trees, twice a frame.) */
+const CELL = 280;
+type Tree = [number, number, number, number];
+const cellOf = (t: Tree) => `${Math.floor(t[0] / CELL)},${Math.floor(t[2] / CELL)}`;
+
+function fill(mesh: THREE.InstancedMesh | null, list: Tree[]) {
+  if (!mesh) return;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color();
+  list.forEach(([x, y, z, s], i) => {
+    q.setFromEuler(e.set(0, (x * 13.7 + z) % 6.28, 0));
+    m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * (0.9 + ((x * 7) % 1 + 1) % 1 * 0.3), s));
+    mesh.setMatrixAt(i, m);
+    const v = 0.82 + (((x * 3.1 + z * 1.7) % 1) + 1) % 1 * 0.36; // each tree a little lighter or darker
+    mesh.setColorAt(i, tint.setRGB(v, v * (0.96 + (((z * 2.3) % 1) + 1) % 1 * 0.08), v * 0.95));
+  });
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.count = list.length;
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+}
+
 export function Forest() {
-  const pine = useRef<THREE.InstancedMesh>(null);
-  const oak = useRef<THREE.InstancedMesh>(null);
   const spots = useMemo(() => {
-    const p: [number, number, number, number][] = [], o: [number, number, number, number][] = [];
+    const p: Tree[] = [], o: Tree[] = [];
     let seed = 1;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (let k = 0; k < 60000 && p.length + o.length < 9000; k++) {
@@ -185,38 +205,25 @@ export function Forest() {
     }
     // Trunks are solid to walkers and chariots (the camera sees past them).
     for (const [x, , z, sc] of [...p, ...o]) addCircle(x, z, 0.9 * sc, true);
-    return { p, o };
+    const group = (list: Tree[]) => { const by = new Map<string, Tree[]>(); for (const t of list) { const k = cellOf(t); let l = by.get(k); if (!l) by.set(k, (l = [])); l.push(t); } return by; };
+    return { p, o, pCells: [...group(p).entries()], oCells: [...group(o).keys()] };
   }, []);
 
-  const fill = (mesh: THREE.InstancedMesh | null, list: [number, number, number, number][]) => {
-    if (!mesh) return;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color();
-    list.forEach(([x, y, z, s], i) => {
-      q.setFromEuler(e.set(0, (x * 13.7 + z) % 6.28, 0));
-      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * (0.9 + ((x * 7) % 1 + 1) % 1 * 0.3), s));
-      mesh.setMatrixAt(i, m);
-      const v = 0.82 + (((x * 3.1 + z * 1.7) % 1) + 1) % 1 * 0.36; // each tree a little lighter or darker
-      mesh.setColorAt(i, tint.setRGB(v, v * (0.96 + (((z * 2.3) % 1) + 1) % 1 * 0.08), v * 0.95));
-    });
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.count = list.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  };
-  useLayoutEffect(() => { fill(pine.current, spots.p); }, [spots]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Oaks near you (in play) are the full leafy tree; the rest are the cheap far tree.
+  // Oaks near you (in play) are the full leafy tree; the rest are the cheap far tree, square by square.
+  const pines = useRef(new Map<string, THREE.InstancedMesh>());
+  const oaks = useRef(new Map<string, THREE.InstancedMesh>());
   const oakNear = useRef<THREE.InstancedMesh>(null), sortedAt = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => { for (const [k, list] of spots.pCells) fill(pines.current.get(k) ?? null, list); }, [spots]);
   useFrame(() => {
     const playing = play.mode === 'play';
     const at: [number, number] = playing ? [me.x, me.z] : [1e6, 1e6];
     const last = sortedAt.current;
     if (last && Math.hypot(at[0] - last[0], at[1] - last[1]) < NEAR_STEP) return;
     sortedAt.current = at;
-    const near: typeof spots.o = [], far: typeof spots.o = [];
-    for (const t of spots.o) (Math.hypot(t[0] - at[0], t[2] - at[1]) < NEAR_R ? near : far).push(t);
+    const near: Tree[] = [], far = new Map<string, Tree[]>(spots.oCells.map((k) => [k, []]));
+    for (const t of spots.o) { if (Math.hypot(t[0] - at[0], t[2] - at[1]) < NEAR_R) near.push(t); else far.get(cellOf(t))!.push(t); }
     fill(oakNear.current, near);
-    fill(oak.current, far);
+    for (const [k, list] of far) fill(oaks.current.get(k) ?? null, list);
   });
 
   const pg = useMemo(pineGeo, []), og = useMemo(() => oakGeo(false), []), ogNear = useMemo(() => oakGeo(true), []);
@@ -233,10 +240,12 @@ export function Forest() {
     const cards = swaying(new THREE.MeshStandardMaterial({ map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.82 }), 8, 1.2);
     return { pine: [barkM, needles], oak: [barkM, core], oakNear: [barkM, core, cards] };
   }, [leaf, needle, bark]);
+  const keep = (map: Map<string, THREE.InstancedMesh>, k: string) => (m: THREE.InstancedMesh | null) => { if (m) map.set(k, m); else map.delete(k); };
+  const oakMax = useMemo(() => { const n = new Map<string, number>(); for (const t of spots.o) n.set(cellOf(t), (n.get(cellOf(t)) ?? 0) + 1); return n; }, [spots]);
   return (
     <>
-      <instancedMesh ref={pine} args={[pg, mats.pine, spots.p.length]} castShadow receiveShadow />
-      <instancedMesh ref={oak} args={[og, mats.oak, spots.o.length]} castShadow receiveShadow />
+      {spots.pCells.map(([k, list]) => <instancedMesh key={'p' + k} ref={keep(pines.current, k)} args={[pg, mats.pine, list.length]} castShadow receiveShadow />)}
+      {spots.oCells.map((k) => <instancedMesh key={'o' + k} ref={keep(oaks.current, k)} args={[og, mats.oak, oakMax.get(k)!]} count={0} castShadow receiveShadow />)}
       <instancedMesh ref={oakNear} args={[ogNear, mats.oakNear, spots.o.length]} count={0} castShadow receiveShadow />
     </>
   );

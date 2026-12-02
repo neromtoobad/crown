@@ -297,6 +297,21 @@ function findRests(obj: THREE.Object3D, mixer: THREE.AnimationMixer, action: THR
   return [best, best + dur / 2] as const;
 }
 
+/** Let the renderer skip a character out of view (and out of the sun's shadow area). The bubble is built round the
+ * skeleton in its resting pose (the mesh's own geometry is in the model's units, often a hundredth of a metre, so it
+ * can't be used), then grown by half again and nearly a metre so a swinging arm or a fall is never clipped. `root` is the
+ * whole character, already scaled. */
+export function cullable(m: THREE.Mesh, root: THREE.Object3D) {
+  const sk = (m as THREE.SkinnedMesh).skeleton;
+  if (!sk) { m.frustumCulled = true; return; }
+  root.updateMatrixWorld(true);
+  const inv = m.matrixWorld.clone().invert(), pts = sk.bones.map((b) => b.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv));
+  const s = new THREE.Sphere().setFromPoints(pts);
+  s.radius = s.radius * 1.5 + 0.9 / m.matrixWorld.getMaxScaleOnAxis();
+  (m as THREE.SkinnedMesh).boundingSphere = s;
+  m.frustumCulled = true;
+}
+
 /** Load a character and make `n` independent clones of it, each with its own mixer playing the walk clip. */
 export function useCrowd(url: string, n: number, scale: number, speedUp = 1, kind = 'man', name?: string, theirs?: string) {
   const gltf = useGLTF(url);
@@ -307,7 +322,7 @@ export function useCrowd(url: string, n: number, scale: number, speedUp = 1, kin
     return Array.from({ length: n }, (_, i) => {
       const obj = cloneSkinned(gltf.scene);
       obj.scale.setScalar(scale);
-      obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; cullable(o as THREE.Mesh, obj); } });
       // A lord's robes and sleeves reach well past a farmer's elbows (1.0–1.45 units at scale 2.4): keep others that far off.
       Object.assign(obj.userData, { kind, name, theirs, head: obj.getObjectByName('Head'), ...(kind === 'lord' ? { r: 1.2 } : {}) });
       const mixer = new THREE.AnimationMixer(obj);
